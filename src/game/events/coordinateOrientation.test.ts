@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { isInsideOrientedRect, orientBoardAreaCorner } from './coordinateOrientation'
+import { isInsideOrientedBoardCells, orientBoardAreaCorner } from './coordinateOrientation'
+import { cellsFromRect } from '../figureAreaCells'
 import { BoardParameters } from '../types/boardParameters'
 import { FigureCatalog } from '../types/figures'
 import { testBoardParameters } from '../testFixtures'
@@ -36,35 +37,35 @@ describe('orientBoardAreaCorner', () => {
     })
 })
 
-describe('isInsideOrientedRect for inBoardArea (absolute area, rotated by team direction)', () => {
-    const rect = { x1: 1, y1: 1, x2: 3, y2: 3 }
+describe('isInsideOrientedBoardCells for inBoardArea (absolute cells, rotated by team direction)', () => {
+    const cells = cellsFromRect({ x1: 1, y1: 1, x2: 3, y2: 3 })
 
-    it('unoriented: absolute rect, unaffected by any figure', () => {
-        expect(isInsideOrientedRect({ i: 1, j: 1 }, rect, false, catalog, 'up', board)).toBe(true)
-        expect(isInsideOrientedRect({ i: 5, j: 5 }, rect, false, catalog, 'up', board)).toBe(false)
+    it('unoriented: absolute cells, unaffected by any figure', () => {
+        expect(isInsideOrientedBoardCells({ i: 1, j: 1 }, cells, false, catalog, 'up', board)).toBe(true)
+        expect(isInsideOrientedBoardCells({ i: 5, j: 5 }, cells, false, catalog, 'up', board)).toBe(false)
     })
 
     it('oriented + up: identical to unoriented (canonical direction)', () => {
-        expect(isInsideOrientedRect({ i: 0, j: 0 }, rect, true, catalog, 'up', board)).toBe(true)
-        expect(isInsideOrientedRect({ i: 4, j: 4 }, rect, true, catalog, 'up', board)).toBe(false)
+        expect(isInsideOrientedBoardCells({ i: 0, j: 0 }, cells, true, catalog, 'up', board)).toBe(true)
+        expect(isInsideOrientedBoardCells({ i: 4, j: 4 }, cells, true, catalog, 'up', board)).toBe(false)
     })
 
     it('oriented + down: mirrored to the opposite board corner, independent of figure position', () => {
         // corner1 (1,1)->(8,5), corner2 (3,3)->(6,3) => absolute box x:[6,8] y:[3,5] (1-based) => i:[5,7] j:[2,4]
-        expect(isInsideOrientedRect({ i: 7, j: 4 }, rect, true, catalog, 'down', board)).toBe(true)
-        expect(isInsideOrientedRect({ i: 0, j: 0 }, rect, true, catalog, 'down', board)).toBe(false)
+        expect(isInsideOrientedBoardCells({ i: 7, j: 4 }, cells, true, catalog, 'down', board)).toBe(true)
+        expect(isInsideOrientedBoardCells({ i: 0, j: 0 }, cells, true, catalog, 'down', board)).toBe(false)
     })
 
     it('does not depend on where the figure came from — same absolute area regardless of "anchor"', () => {
-        // Old (buggy) behavior anchored the rect to the figure's own pre-move coord;
+        // Old (buggy) behavior anchored the area to the figure's own pre-move coord;
         // the fixed behavior must give the same answer no matter what coord the figure is "coming from".
-        const a = isInsideOrientedRect({ i: 7, j: 4 }, rect, true, catalog, 'down', board)
-        const b = isInsideOrientedRect({ i: 7, j: 4 }, rect, true, catalog, 'down', board)
+        const a = isInsideOrientedBoardCells({ i: 7, j: 4 }, cells, true, catalog, 'down', board)
+        const b = isInsideOrientedBoardCells({ i: 7, j: 4 }, cells, true, catalog, 'down', board)
         expect(a).toBe(b)
         expect(a).toBe(true)
     })
 
     it('falls back to unoriented comparison when boardParameters is missing', () => {
-        expect(isInsideOrientedRect({ i: 1, j: 1 }, rect, true, catalog, 'down', undefined)).toBe(true)
+        expect(isInsideOrientedBoardCells({ i: 1, j: 1 }, cells, true, catalog, 'down', undefined)).toBe(true)
     })
 })

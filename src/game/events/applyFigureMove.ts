@@ -3,10 +3,10 @@ import { CellCoord } from '../types/coords'
 import { FigureCatalog, FigurePlacement, FigureTeams } from '../types/figures'
 import { FigureEventRule } from '../types/events'
 import { FiguresSlice } from '../state/slices'
-import { cloneFigurePlacement, normalizeFigureMoveRules, resolveFigureMoveDirectionFromCatalog, resolveFigureState, resolvePlacementStateIndex } from '../figureView'
+import { cloneFigurePlacement } from '../figureView'
 import { buildFigureMoveDebugInfo } from '../moveDebug/figureMoveDebugInfo'
 import {
-    collectHoppedFigures,
+    collectHoppedFiguresOnPath,
 } from '../moveRules'
 import { recordFigureStep, FigureStepRecorder } from '../figureAnimation/figureStepRecorder'
 import { runFigureEvents } from './runFigureEvents'
@@ -95,23 +95,10 @@ export function applyFigureMove(
 
     recordFigureStep(input.onStep, afterMove)
 
-    const actorDefinition = input.catalog.find(entry => entry.id === input.actorPlacement.figureId)
-    const actorState = actorDefinition
-        ? resolveFigureState(actorDefinition, resolvePlacementStateIndex(input.actorPlacement))
-        : undefined
-    const moveRules = normalizeFigureMoveRules(actorState?.moveRules)
-    const hoppedFigures = collectHoppedFigures(
+    const hoppedFigures = collectHoppedFiguresOnPath(
         input.from,
         input.to,
-        moveRules,
         figuresBeforeMove,
-        resolveFigureMoveDirectionFromCatalog(
-            input.catalog,
-            input.actorPlacement.figureId,
-            input.boardParameters,
-            input.figureTeams,
-        ),
-        input.catalog,
         input.actorPlacement,
     )
     const eatedFigures = input.swapOnEat && input.targetAtTo

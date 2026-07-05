@@ -104,7 +104,9 @@ export interface FigureEventAreaCell {
     y: number
 }
 
-export interface FigureEventConditionParamsInBoardArea extends FigureEventBoardRect, OrientableCoordinates {
+export interface FigureEventConditionParamsInBoardArea extends OrientableCoordinates {
+    /** Абсолютные 1-based координаты клеток доски (в отличие от inFigureArea/hasFigureInArea, чьи cells — офсеты от якоря). */
+    cells?: FigureEventAreaCell[]
     movePhase?: MovePhase
 }
 
@@ -187,6 +189,8 @@ export interface FigureEventCondition {
     subject: FigureEventConditionSubject
     type: FigureEventConditionType
     params?: FigureEventConditionParams
+    /** true = инвертировать результат условия (NOT) */
+    negated?: boolean
 }
 
 export enum GameActionType {

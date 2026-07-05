@@ -2,13 +2,13 @@ import { BoardParameters } from '../types/boardParameters'
 import { CellCoord } from '../types/coords'
 import {
     FigureEventAreaCell,
-    FigureEventBoardRect,
     FigureEventCoord,
     OrientableCoordinates,
 } from '../types/events'
 import { FigureCatalog, FigureId, FigureMoveDirection, FigurePlacement, FigureTeams } from '../types/figures'
 import { resolveFigureMoveDirectionFromCatalog } from '../figureView'
 import { orientAreaCell, orientAreaCells } from '../moveRules'
+import { hasFigureAreaCell } from '../figureAreaCells'
 
 export function isOrientToTeamDirection(params?: OrientableCoordinates | null): boolean {
     return params?.orientToTeamDirection === true
@@ -163,9 +163,14 @@ export function orientBoardAreaCorner(
     }
 }
 
-export function isInsideOrientedRect(
+/**
+ * `inBoardArea`'s cells are ABSOLUTE board coordinates (unlike inFigureArea/hasFigureInArea's
+ * anchor-relative offsets), so orientToTeamDirection rotates each cell through the board's own
+ * coordinate frame (via orientBoardAreaCorner) instead of translating it relative to a figure.
+ */
+export function isInsideOrientedBoardCells(
     coord: CellCoord,
-    rect: FigureEventBoardRect,
+    cells: FigureEventAreaCell[],
     orient: boolean,
     catalog: FigureCatalog,
     figureId: FigureId | undefined,
@@ -175,24 +180,13 @@ export function isInsideOrientedRect(
     const { x, y } = { x: coord.i + 1, y: coord.j + 1 }
 
     if (!orient || !boardParameters) {
-        const xMin = Math.min(rect.x1, rect.x2)
-        const xMax = Math.max(rect.x1, rect.x2)
-        const yMin = Math.min(rect.y1, rect.y2)
-        const yMax = Math.max(rect.y1, rect.y2)
-
-        return x >= xMin && x <= xMax && y >= yMin && y <= yMax
+        return hasFigureAreaCell(cells, x, y)
     }
 
     const direction = resolveMoveDirectionForFigure(catalog, figureId, boardParameters, legacyFigureTeams)
-    const corner1 = orientBoardAreaCorner(rect.x1, rect.y1, direction, boardParameters)
-    const corner2 = orientBoardAreaCorner(rect.x2, rect.y2, direction, boardParameters)
+    const oriented = cells.map(cell => orientBoardAreaCorner(cell.x, cell.y, direction, boardParameters))
 
-    const xMin = Math.min(corner1.x, corner2.x)
-    const xMax = Math.max(corner1.x, corner2.x)
-    const yMin = Math.min(corner1.y, corner2.y)
-    const yMax = Math.max(corner1.y, corner2.y)
-
-    return x >= xMin && x <= xMax && y >= yMin && y <= yMax
+    return hasFigureAreaCell(oriented, x, y)
 }
 
 export function isSameBoardCell(

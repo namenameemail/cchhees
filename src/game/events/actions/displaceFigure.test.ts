@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { runFigureEvents } from '../runFigureEvents'
 import { applyFigureMove } from '../applyFigureMove'
+import { computeFigureMoveSteps } from '../../figureAnimation/figureStepRecorder'
 import { createFigurePlacement } from '../../figureView'
 import { getStack, getTopOfStack, pushToStack } from '../../figureStack'
 import { emptyFiguresSlice } from '../../moveDebug/compareFigureBoards'
+import { cellsFromRect } from '../../figureAreaCells'
 import {
     FigureEventConditionType,
     FigureEventRule,
@@ -12,7 +14,8 @@ import {
 } from '../../types/events'
 import { FigureCatalog } from '../../types/figures'
 import { testBoardParameters } from '../../testFixtures'
-import { FIGURE_FILTER_ANY, FIGURE_SUBJECT_MOVED, FIGURE_SUBJECT_STEPPED_ON } from '../../figureFilter'
+import { FIGURE_FILTER_ANY, FIGURE_SUBJECT_HOPPED_OVER, FIGURE_SUBJECT_MOVED, FIGURE_SUBJECT_STEPPED_ON } from '../../figureFilter'
+import { drainActionQueue } from '../steppedOnQueue'
 
 const catalog: FigureCatalog = [
     { id: 'pieceA', states: [{ viewParams: {} }] },
@@ -196,7 +199,7 @@ describe('displaceFigure triggers onMove for the displaced figure', () => {
                 conditions: [{
                     subject: movedSubject,
                     type: FigureEventConditionType.inBoardArea,
-                    params: { x1: 1, y1: 1, x2: 3, y2: 8, movePhase: 'after' },
+                    params: { cells: cellsFromRect({ x1: 1, y1: 1, x2: 3, y2: 8 }), movePhase: 'after' },
                 }],
                 actions: [{
                     type: GameActionType.displaceFigure,
@@ -276,5 +279,81 @@ describe('displaceFigure triggers onMove for the displaced figure', () => {
         const landed = getTopOfStack(after, { i: 2, j: 0 })
         expect(landed?.instanceId).toBe(target.instanceId)
         expect(landed?.stateIndex).toBe(1)
+    })
+
+    it('leave-board exit hint uses the rotated (effective) delta, not the raw authored dx/dy', () => {
+        const orientedCatalog: FigureCatalog = [
+            ...catalog,
+            { id: 'pieceDown', moveDirection: 'down', states: [{ viewParams: {} }] },
+        ]
+        const actor = createFigurePlacement('pieceDown')
+        const before = pushToStack(emptyFiguresSlice(), { i: 6, j: 3 }, actor)
+
+        const rules: FigureEventRule[] = [{
+            id: 'push-off-board-oriented',
+            type: FigureEventType.onMove,
+            params: { cause: 'manual' },
+            conditions: [],
+            actions: [{
+                type: GameActionType.displaceFigure,
+                subject: movedSubject,
+                params: { dx: -1, dy: 0, orientToTeamDirection: true },
+            }],
+        }]
+
+        const { exitHints } = computeFigureMoveSteps(before, {
+            from: { i: 6, j: 3 },
+            to: { i: 7, j: 3 },
+            actorPlacement: actor,
+            swapOnEat: false,
+            boardParameters: testBoardParameters,
+            catalog: orientedCatalog,
+            eventRules: rules,
+        })
+
+        // moveDirection 'down' rotates the authored (dx:-1,dy:0) to an effective (dx:1,dy:0) —
+        // the figure is actually pushed off the board's far edge in +i, so the exit hint must
+        // reflect that real direction, not the raw dx:-1 the rule author typed.
+        expect(exitHints[actor.instanceId]).toEqual({ dx: 1, dy: 0 })
+    })
+
+    it('hoppedOverFigures on displacement onMove uses min-unit path occupants', () => {
+        const mover = createFigurePlacement('pieceA')
+        const hopped = createFigurePlacement('pieceB')
+        let before = pushToStack(emptyFiguresSlice(), { i: 5, j: 2 }, mover)
+        before = pushToStack(before, { i: 4, j: 2 }, hopped)
+
+        const rules: FigureEventRule[] = [{
+            id: 'react-to-hop',
+            type: FigureEventType.onMove,
+            params: { cause: 'displacement' },
+            conditions: [{
+                subject: movedSubject,
+                type: FigureEventConditionType.hoppedOverFigures,
+                params: { figures: [{ figureId: 'pieceB' }], matchMode: 'any' },
+            }],
+            actions: [{
+                type: GameActionType.displaceFigure,
+                subject: {
+                    entries: [{ figureId: FIGURE_SUBJECT_HOPPED_OVER }],
+                    matchMode: 'any',
+                },
+                params: { dx: 0, dy: -1 },
+            }],
+        }]
+
+        const after = drainActionQueue(before, [{
+            kind: 'displaced',
+            placement: mover,
+            fromCoord: { i: 5, j: 2 },
+            toCoord: { i: 3, j: 2 },
+            cause: 'displacement',
+        }], {
+            catalog,
+            eventRules: rules,
+            boardParameters: testBoardParameters,
+        })
+
+        expect(getTopOfStack(after, { i: 4, j: 1 })?.instanceId).toBe(hopped.instanceId)
     })
 })

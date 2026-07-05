@@ -11,7 +11,10 @@ import React, {
 import { createPortal } from 'react-dom'
 import cn from 'classnames'
 import selectStyles from './FigureStateSelect.module.css'
-import { clampPanelLeft, clampPanelTop, PANEL_Z_INDEX } from './panelPosition'
+import {
+    computeFiguresPanelFixedStyle,
+    type PanelVerticalPlacement,
+} from './panelPosition'
 
 function useFixedPanelStyle(
     anchorRef: RefObject<HTMLElement | null>,
@@ -19,8 +22,9 @@ function useFixedPanelStyle(
     isOpen: boolean,
     width: number,
     layoutDeps: unknown[],
-): CSSProperties {
+): { style: CSSProperties; placement: PanelVerticalPlacement } {
     const [style, setStyle] = useState<CSSProperties>({})
+    const [placement, setPlacement] = useState<PanelVerticalPlacement>('below')
 
     const update = useCallback(() => {
         const anchor = anchorRef.current
@@ -33,21 +37,10 @@ function useFixedPanelStyle(
         const rect = anchor.getBoundingClientRect()
         const panelWidth = panel.offsetWidth || width
         const panelHeight = panel.offsetHeight
-        const spaceBelow = window.innerHeight - rect.top
-        const spaceAbove = rect.bottom
-        const upward = spaceBelow < panelHeight && spaceAbove >= spaceBelow
-        const top = clampPanelTop(
-            upward ? rect.bottom - panelHeight : rect.top,
-            panelHeight,
-        )
+        const next = computeFiguresPanelFixedStyle(rect, panelWidth, panelHeight)
 
-        setStyle({
-            position: 'fixed',
-            left: clampPanelLeft(rect.left, panelWidth),
-            top,
-            width,
-            zIndex: PANEL_Z_INDEX,
-        })
+        setStyle(next.style)
+        setPlacement(next.placement)
     }, [anchorRef, panelRef, width])
 
     useLayoutEffect(() => {
@@ -68,7 +61,7 @@ function useFixedPanelStyle(
         }
     }, [isOpen, update, ...layoutDeps])
 
-    return style
+    return { style, placement }
 }
 
 export interface FiguresPanelPortalProps {
@@ -96,7 +89,7 @@ export function FiguresPanelPortal({
     onMouseLeave,
     onBlur,
 }: FiguresPanelPortalProps) {
-    const style = useFixedPanelStyle(anchorRef, panelRef, isOpen, width, layoutDeps)
+    const { style, placement } = useFixedPanelStyle(anchorRef, panelRef, isOpen, width, layoutDeps)
 
     if (!isOpen || typeof document === 'undefined') {
         return null
@@ -105,7 +98,12 @@ export function FiguresPanelPortal({
     return createPortal(
         <div
             ref={panelRef as React.RefObject<HTMLDivElement>}
-            className={cn(selectStyles.figuresPanel, selectStyles.figuresPanelPortal, className)}
+            className={cn(
+                selectStyles.figuresPanel,
+                selectStyles.figuresPanelPortal,
+                placement === 'above' ? selectStyles.figuresPanelAbove : selectStyles.figuresPanelBelow,
+                className,
+            )}
             style={style}
             tabIndex={-1}
             onMouseEnter={onMouseEnter}

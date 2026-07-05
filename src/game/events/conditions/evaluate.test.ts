@@ -26,7 +26,7 @@ describe('evaluateOnMoveRule', () => {
                 conditions: [{
                     subject: movedSubject,
                     type: FigureEventConditionType.inBoardArea,
-                    params: { x1: 3, y1: 4, x2: 3, y2: 4, movePhase: 'after' },
+                    params: { cells: [{ x: 3, y: 4 }], movePhase: 'after' },
                 }],
                 actions: [],
             },
@@ -61,7 +61,7 @@ describe('evaluateOnMoveRule', () => {
             {
                 subject: movedSubject,
                 type: FigureEventConditionType.inBoardArea,
-                params: { x1: 3, y1: 4, x2: 3, y2: 4, movePhase: 'after' },
+                params: { cells: [{ x: 3, y: 4 }], movePhase: 'after' },
             },
             {
                 subject: movedSubject,
@@ -310,7 +310,7 @@ describe('evaluateOnMoveRule', () => {
                 matchMode: 'any',
             },
             type: FigureEventConditionType.inBoardArea,
-            params: { x1: 3, y1: 4, x2: 3, y2: 4, movePhase: 'after' },
+            params: { cells: [{ x: 3, y: 4 }], movePhase: 'after' },
         }], {
             move: {
                 from: { i: 1, j: 2 },
@@ -336,7 +336,7 @@ describe('evaluateOnMoveRule', () => {
                 matchMode: 'all',
             },
             type: FigureEventConditionType.inBoardArea,
-            params: { x1: 3, y1: 4, x2: 3, y2: 4, movePhase: 'after' },
+            params: { cells: [{ x: 3, y: 4 }], movePhase: 'after' },
         }], {
             move: {
                 from: { i: 1, j: 2 },
@@ -839,7 +839,7 @@ describe('inBoardArea movePhase', () => {
                 conditions: [{
                     subject: movedSubject,
                     type: FigureEventConditionType.inBoardArea,
-                    params: { x1: 1, y1: 1, x2: 1, y2: 1, movePhase: 'before' },
+                    params: { cells: [{ x: 1, y: 1 }], movePhase: 'before' },
                 }],
                 actions: [],
             },
@@ -868,7 +868,7 @@ describe('inBoardArea movePhase', () => {
                 conditions: [{
                     subject: movedSubject,
                     type: FigureEventConditionType.inBoardArea,
-                    params: { x1: 1, y1: 1, x2: 1, y2: 1, movePhase: 'after' },
+                    params: { cells: [{ x: 1, y: 1 }], movePhase: 'after' },
                 }],
                 actions: [],
             },
@@ -897,7 +897,7 @@ describe('inBoardArea movePhase', () => {
                 conditions: [{
                     subject: movedSubject,
                     type: FigureEventConditionType.inBoardArea,
-                    params: { x1: 3, y1: 1, x2: 3, y2: 1, movePhase: 'entered' },
+                    params: { cells: [{ x: 3, y: 1 }], movePhase: 'entered' },
                 }],
                 actions: [],
             },
@@ -926,7 +926,7 @@ describe('inBoardArea movePhase', () => {
                 conditions: [{
                     subject: movedSubject,
                     type: FigureEventConditionType.inBoardArea,
-                    params: { x1: 1, y1: 1, x2: 1, y2: 1, movePhase: 'left' },
+                    params: { cells: [{ x: 1, y: 1 }], movePhase: 'left' },
                 }],
                 actions: [],
             },
@@ -947,7 +947,12 @@ describe('inBoardArea movePhase', () => {
 })
 
 describe('inBoardArea orientToTeamDirection (absolute area, rotated by team direction)', () => {
-    const rect = { x1: 1, y1: 1, x2: 3, y2: 3, orientToTeamDirection: true, movePhase: 'after' as const }
+    const cells = [
+        { x: 1, y: 1 }, { x: 2, y: 1 }, { x: 3, y: 1 },
+        { x: 1, y: 2 }, { x: 2, y: 2 }, { x: 3, y: 2 },
+        { x: 1, y: 3 }, { x: 2, y: 3 }, { x: 3, y: 3 },
+    ]
+    const params = { cells, orientToTeamDirection: true, movePhase: 'after' as const }
 
     function matchesFor(figureId: string, from: { i: number; j: number }, to: { i: number; j: number }) {
         const actor = createFigurePlacement(figureId)
@@ -956,7 +961,7 @@ describe('inBoardArea orientToTeamDirection (absolute area, rotated by team dire
                 id: 'r-oriented',
                 type: FigureEventType.onMove,
                 params: { cause: 'any' },
-                conditions: [{ subject: movedSubject, type: FigureEventConditionType.inBoardArea, params: rect }],
+                conditions: [{ subject: movedSubject, type: FigureEventConditionType.inBoardArea, params }],
                 actions: [],
             },
             {
@@ -1080,5 +1085,71 @@ describe('inFigureArea movePhase', () => {
         expect(matches[0]?.areaAnchor).toEqual({ i: 2, j: 5 })
         expect(matches[0]?.subjectCoord).toEqual({ i: 2, j: 3 })
         expect(matches[0]?.subjectPlacement?.instanceId).toBe(actor.instanceId)
+    })
+})
+
+describe('condition negated', () => {
+    it('inverts inBoardArea when negated', () => {
+        const actor = createFigurePlacement('pawn')
+        const ctx = {
+            move: {
+                from: { i: 1, j: 2 },
+                to: { i: 2, j: 3 },
+                actorPlacement: actor,
+                boardParameters: testBoardParameters,
+                catalog: [],
+                eventRules: [],
+                stepCause: 'manual' as const,
+            },
+            figuresByCoord: { '2,3': [actor] },
+        }
+
+        const matched = evaluateAllConditions([{
+            subject: movedSubject,
+            type: FigureEventConditionType.inBoardArea,
+            params: { cells: [{ x: 3, y: 4 }], movePhase: 'after' },
+            negated: true,
+        }], ctx)
+
+        expect(matched.length).toBe(0)
+
+        const notMatched = evaluateAllConditions([{
+            subject: movedSubject,
+            type: FigureEventConditionType.inBoardArea,
+            params: { cells: [{ x: 9, y: 9 }], movePhase: 'after' },
+            negated: true,
+        }], ctx)
+
+        expect(notMatched.length).toBe(1)
+    })
+
+    it('inverts movedBy when negated', () => {
+        const actor = createFigurePlacement('pawn')
+        const ctx = {
+            move: {
+                from: { i: 1, j: 2 },
+                to: { i: 2, j: 3 },
+                actorPlacement: actor,
+                boardParameters: testBoardParameters,
+                catalog: [],
+                eventRules: [],
+                stepCause: 'manual' as const,
+            },
+            figuresByCoord: { '2,3': [actor] },
+        }
+
+        expect(evaluateAllConditions([{
+            subject: movedSubject,
+            type: FigureEventConditionType.movedBy,
+            params: { dx: 1, dy: 1 },
+            negated: true,
+        }], ctx).length).toBe(0)
+
+        expect(evaluateAllConditions([{
+            subject: movedSubject,
+            type: FigureEventConditionType.movedBy,
+            params: { dx: 2, dy: 0 },
+            negated: true,
+        }], ctx).length).toBe(1)
     })
 })

@@ -2,6 +2,41 @@ import type { CSSProperties } from 'react'
 
 export const PANEL_Z_INDEX = 10000
 export const VIEWPORT_PADDING = 4
+export const PANEL_ANCHOR_GAP = 4
+
+export type PanelVerticalPlacement = 'above' | 'below'
+
+export function resolvePanelVerticalPlacement(
+    anchorRect: DOMRect,
+    panelHeight: number,
+): PanelVerticalPlacement {
+    const spaceBelow = window.innerHeight - anchorRect.bottom - PANEL_ANCHOR_GAP
+    const spaceAbove = anchorRect.top - PANEL_ANCHOR_GAP
+
+    return spaceBelow < panelHeight && spaceAbove >= spaceBelow ? 'above' : 'below'
+}
+
+export function computeFiguresPanelFixedStyle(
+    anchorRect: DOMRect,
+    panelWidth: number,
+    panelHeight: number,
+): { style: CSSProperties; placement: PanelVerticalPlacement } {
+    const placement = resolvePanelVerticalPlacement(anchorRect, panelHeight)
+    const rawTop = placement === 'above'
+        ? anchorRect.top - panelHeight - PANEL_ANCHOR_GAP
+        : anchorRect.bottom + PANEL_ANCHOR_GAP
+
+    return {
+        placement,
+        style: {
+            position: 'fixed',
+            left: clampPanelLeft(anchorRect.left, panelWidth),
+            top: clampPanelTop(rawTop, panelHeight),
+            width: panelWidth,
+            zIndex: PANEL_Z_INDEX,
+        },
+    }
+}
 
 export function clampPanelLeft(left: number, panelWidth: number): number {
     const maxLeft = window.innerWidth - panelWidth - VIEWPORT_PADDING

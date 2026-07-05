@@ -7,7 +7,36 @@
       "Bash(chromium-cli --help)",
       "Bash(npm ls *)",
       "Bash(bash -n /home/name/Desktop/web/cchhees/run)",
-      "Bash(chmod +x /tmp/claude-1000/-home-name-Desktop-web-cchhees/78f7a355-05a4-4100-817a-988a3e32d216/scratchpad/run_funcs.sh)"
+      "Bash(chmod +x /tmp/claude-1000/-home-name-Desktop-web-cchhees/78f7a355-05a4-4100-817a-988a3e32d216/scratchpad/run_funcs.sh)",
+      "Bash(find /home/name/Desktop/web/cchhees -path \"*/bbuutoonnss/*\" -iname \"*.d.ts\" 2>/dev/null | head -5 *)",
+      "Read(//home/name/Desktop/web/bbuutoonnss22/**)",
+      "Bash(find /home/name/Desktop/web/cchhees/node_modules/bbuutoonnss -maxdepth 4 -type f 2>/dev/null | head -40; ls -la /home/name/Desktop/web/cchhees/node_modules/bbuutoonnss 2>/dev/null)",
+      "Bash(find /home/name/Desktop/web/bbuutoonnss22 -maxdepth 3 -type f 2>/dev/null | grep -iE \"drag|index\" | head -60)",
+      "Bash(grep -n \"DragHandler\\\\|getNumberDragDelta\\\\|scaleNumberDragDelta\\\\|NumberDragDirection\\\\|export interface DragEvent\\\\|export type DragEvent\" /home/name/Desktop/web/bbuutoonnss22/src/index.tsx | head -60)",
+      "Read(//home/name/Desktop/web/bbuutoonnss22/src/**)",
+      "Bash(sed -n '1,140p' /home/name/Desktop/web/bbuutoonnss22/src/components/inputs/DragHandler.tsx 2>/dev/null)",
+      "Read(//home/name/Desktop/web/bbuutoonnss22/src/components/inputs/**)",
+      "Bash(find /home/name/Desktop/web/bbuutoonnss22/src -iname \"DragHandler*\")",
+      "Read(//home/name/Desktop/web/bbuutoonnss22/src/components/inputs/DragHandler/**)",
+      "Bash(grep -n \"NumberDragDirection\\\\|getNumberDragDelta\\\\|scaleNumberDragDelta\" -A 15 /home/name/Desktop/web/bbuutoonnss22/src/components/inputs/NumberDragPointerLockInput.tsx | head -80)",
+      "Bash(find /home/name/Desktop/web/bbuutoonnss22/src -iname \"NumberDragPointerLockInput*\")",
+      "Bash(grep -n \"NumberDragDirection\\\\|getNumberDragDelta\\\\|scaleNumberDragDelta\\\\|clampNumber\" -A 12 /home/name/Desktop/web/bbuutoonnss22/src/components/inputs/NumberDragPointerLockInput/NumberDragPointerLockInput.tsx | head -100)",
+      "Read(//home/name/Desktop/web/bbuutoonnss22/src/components/inputs/NumberDragPointerLockInput/**)",
+      "Bash(grep -c \"params: { x1: 3, y1: 4, x2: 3, y2: 4, movePhase: 'after' }\" /home/name/Desktop/web/cchhees/src/game/events/conditions/evaluate.test.ts)",
+      "Bash(curl -sf http://localhost:5174/ -o /dev/null)",
+      "Bash(curl -s http://localhost:5174/src/main.tsx)",
+      "Bash(curl -s http://localhost:5174/src/game/components/Board.tsx -o /tmp/board_transform.txt -w \"%{http_code}\\\\n\")",
+      "Read(//tmp/**)",
+      "Bash(curl -s http://localhost:5174/src/game/components/eventConditionsForm.tsx -o /tmp/ecf_transform.txt -w \"%{http_code}\\\\n\")",
+      "Bash(grep -v \"^[0-9]*\\\\s*[0-9:.]* \\\\s*Warning: Encountered two children with the same key, \\\\`cells\\\\`\" /home/name/Desktop/web/cchhees/profiling/console.log)",
+      "Bash(kill 347125 364974 371465)",
+      "Bash(rm -f /tmp/claude-1000/-home-name-Desktop-web-cchhees/78f7a355-05a4-4100-817a-988a3e32d216/scratchpad/dev4.log /tmp/claude-1000/-home-name-Desktop-web-cchhees/78f7a355-05a4-4100-817a-988a3e32d216/scratchpad/dev4.pid /tmp/board_transform.txt /tmp/ecf_transform.txt *)",
+      "Bash(kill 372877)",
+      "Bash(kill 381617)",
+      "Bash(kill 384887)"
+    ],
+    "additionalDirectories": [
+      "/tmp"
     ]
   }
 }

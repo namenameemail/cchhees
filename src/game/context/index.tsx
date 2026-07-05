@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { defaultGameContextValue } from '../utils'
 import { GameContextValue } from './types'
 import { FigureId, FigureMoveRule, FigureMoveDirection, FigurePlacement, FigureViewParams, FigureCatalog, FigureTeams } from '../types/figures'
-import { FigureEventRule } from '../types/events'
+import { FigureEventAreaCell, FigureEventRule } from '../types/events'
 import {
     createNewFigureDefinition,
     cloneFigureState,
@@ -157,6 +157,7 @@ export function GameProvider({
     const [isFreeMoveEnabled, setIsFreeMoveEnabled] = useState(false)
 
     const [previewCellStyleRuleIndex, setPreviewCellStyleRuleIndex] = useState<number | undefined>(undefined)
+    const [previewBoardAreaCells, setPreviewBoardAreaCells] = useState<FigureEventAreaCell[] | undefined>(undefined)
 
     const isFigureArrangeEnabled = useCallback(
         (_figureId: FigureId) => isArrangeMode,
@@ -870,6 +871,8 @@ export function GameProvider({
             setActiveCell,
             previewCellStyleRuleIndex,
             setPreviewCellStyleRuleIndex,
+            previewBoardAreaCells,
+            setPreviewBoardAreaCells,
             moveActiveCellFigureTo,
             setCellFigure,
             setCellParameters,
@@ -925,6 +928,7 @@ export function GameProvider({
             setFigureStateIndex,
             activeCell,
             previewCellStyleRuleIndex,
+            previewBoardAreaCells,
             moveActiveCellFigureTo,
             setCellFigure,
             setCellParameters,

@@ -62,6 +62,39 @@ export function hasFigureAreaCell(cells: FigureEventAreaCell[], x: number, y: nu
     return cells.some(cell => areaCellKey(cell.x, cell.y) === key)
 }
 
+export interface FigureAreaRect {
+    x1: number
+    y1: number
+    x2: number
+    y2: number
+}
+
+export function cellsFromRect(rect: FigureAreaRect): FigureEventAreaCell[] {
+    const xMin = Math.trunc(Math.min(rect.x1, rect.x2))
+    const xMax = Math.trunc(Math.max(rect.x1, rect.x2))
+    const yMin = Math.trunc(Math.min(rect.y1, rect.y2))
+    const yMax = Math.trunc(Math.max(rect.y1, rect.y2))
+    const cells: FigureEventAreaCell[] = []
+
+    for (let y = yMin; y <= yMax; y += 1) {
+        for (let x = xMin; x <= xMax; x += 1) {
+            cells.push({ x, y })
+        }
+    }
+
+    return normalizeFigureAreaCells(cells)
+}
+
+/** Inverts (adds if absent, removes if present) every cell within rect — used by the on-board drag-select picker. */
+export function toggleRectCells(cells: FigureEventAreaCell[], rect: FigureAreaRect): FigureEventAreaCell[] {
+    const toggled = cellsFromRect(rect)
+    const toggledKeys = new Set(toggled.map(cell => areaCellKey(cell.x, cell.y)))
+    const kept = cells.filter(cell => !toggledKeys.has(areaCellKey(cell.x, cell.y)))
+    const added = toggled.filter(cell => !hasFigureAreaCell(cells, cell.x, cell.y))
+
+    return normalizeFigureAreaCells([...kept, ...added])
+}
+
 export function getFarthestFigureAreaOffset(cells: FigureEventAreaCell[]): number {
     let farthest = 0
 

@@ -29,7 +29,7 @@ import {
     resolvePlacementCoordBefore,
 } from '../geometry'
 import {
-    isInsideOrientedRect,
+    isInsideOrientedBoardCells,
     isOrientToTeamDirection,
     maybeOrientAreaCells,
     maybeOrientDelta,
@@ -156,7 +156,19 @@ function resolveMovedActorBeforeCoord(item: SubjectInstance, ctx: ConditionEvalC
     return item.beforeCoord ?? item.coord
 }
 
-function evaluateSingleCondition(
+function applyConditionNegation(
+    results: ConditionMatchContext[],
+    negated: boolean | undefined,
+    base: ConditionMatchContext,
+): ConditionMatchContext[] {
+    if (!negated) {
+        return results
+    }
+
+    return results.length > 0 ? [] : [base]
+}
+
+function evaluateSingleConditionCore(
     condition: FigureEventCondition,
     ctx: ConditionEvalContext,
     base: ConditionMatchContext,
@@ -171,7 +183,8 @@ function evaluateSingleCondition(
     switch (condition.type) {
         case FigureEventConditionType.inBoardArea: {
             const params = condition.params as FigureEventConditionParamsInBoardArea | undefined
-            if (!params) {
+            const cells = params?.cells ?? []
+            if (!cells.length) {
                 return []
             }
 
@@ -183,9 +196,9 @@ function evaluateSingleCondition(
                 const before = resolveMovedActorBeforeCoord(item, ctx)
                 const figureId = resolveOrientFigureIdForInstance(ctx, item)
 
-                return evaluateByMovePhase(params.movePhase, which => isInsideOrientedRect(
+                return evaluateByMovePhase(params?.movePhase, which => isInsideOrientedBoardCells(
                     which === 'after' ? after : before,
-                    params,
+                    cells,
                     orient,
                     catalog,
                     figureId,
@@ -427,6 +440,18 @@ function evaluateSingleCondition(
         default:
             return []
     }
+}
+
+function evaluateSingleCondition(
+    condition: FigureEventCondition,
+    ctx: ConditionEvalContext,
+    base: ConditionMatchContext,
+): ConditionMatchContext[] {
+    return applyConditionNegation(
+        evaluateSingleConditionCore(condition, ctx, base),
+        condition.negated,
+        base,
+    )
 }
 
 export function evaluateAllConditions(

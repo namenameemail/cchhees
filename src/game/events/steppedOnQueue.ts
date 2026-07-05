@@ -22,9 +22,11 @@ import {
     removePlacementFromBoard,
 } from '../figureStack'
 import { applyActionsWithSpawnedEventDrain, applyLeaveBoardAction, applySteppedOnAction } from './execute'
+import { isOrientToTeamDirection, maybeOrientDelta } from './coordinateOrientation'
 import { gameMovesDebugLog } from '../gameMovesDebugLog'
 import { runFigureEvents } from './runFigureEvents'
 import { FigureStepRecorder, recordFigureStep } from '../figureAnimation/figureStepRecorder'
+import { collectHoppedFiguresOnPath } from '../moveRules'
 
 export interface SteppedOnEvent {
     stepperPlacement: FigurePlacement
@@ -244,6 +246,8 @@ function processDisplacedEvent(
     boardParameters: BoardParameters,
     onStep?: FigureStepRecorder,
 ): FiguresSlice {
+    const figuresBeforeMove = cloneFiguresBeforeMove(figures)
+
     return runFigureEvents(figures, {
         from: event.fromCoord,
         to: event.toCoord,
@@ -252,7 +256,13 @@ function processDisplacedEvent(
         catalog,
         eventRules,
         stepCause: event.cause,
-        figuresBeforeMove: cloneFiguresBeforeMove(figures),
+        figuresBeforeMove,
+        hoppedFigures: collectHoppedFiguresOnPath(
+            event.fromCoord,
+            event.toCoord,
+            figuresBeforeMove,
+            event.placement,
+        ),
         onStep,
     })
 }
@@ -338,8 +348,22 @@ function processLeaveBoardEvent(
         displaceParams: event.displaceParams,
     }
 
-    const exitHints = event.displaceParams
-        ? { [event.placement.instanceId]: { dx: event.displaceParams.dx, dy: event.displaceParams.dy } }
+    // Animation-only: the queued displaceParams are the raw (un-rotated) action params — re-resolve
+    // through the same team-direction rotation used to actually apply the move, so the fly-off
+    // animation continues in the direction the figure was really pushed, not the authored dx/dy.
+    const exitDelta = event.displaceParams
+        ? maybeOrientDelta(
+            event.displaceParams.dx,
+            event.displaceParams.dy,
+            isOrientToTeamDirection(event.displaceParams),
+            catalog,
+            event.placement.figureId,
+            boardParameters,
+        )
+        : undefined
+
+    const exitHints = exitDelta
+        ? { [event.placement.instanceId]: exitDelta }
         : undefined
 
     if (matched.length === 0) {

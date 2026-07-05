@@ -426,6 +426,28 @@
     flex-wrap: wrap;
     gap: 4px;
     align-items: center;
+    min-width: 0;
+}
+
+.eventConditionItemForm > * {
+    flex: 0 0 auto;
+    min-width: 0;
+}
+
+.eventParamsForm {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+    overflow: visible;
+    flex: 0 0 auto;
+    min-width: 0;
+}
+
+.eventParamsForm > * {
+    flex: 0 0 auto;
+    min-width: 0;
 }
 
 .eventConditionsAddRow {
@@ -485,16 +507,6 @@
     align-items: center;
     min-width: 0;
 }
-
-.eventParamsForm {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 4px;
-    align-items: center;
-    overflow: visible;
-}
-
 
 .figureFilterArray {
     display: flex;

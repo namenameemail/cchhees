@@ -82,6 +82,127 @@ export function getCellVisualPosition(
     }
 }
 
+export function getAreaOffsetFromVisualPosition(
+    col: number,
+    row: number,
+    bounds: AreaGridBounds,
+    direction?: FigureMoveDirection,
+): { x: number; y: number } {
+    const c = Math.trunc(col)
+    const r = Math.trunc(row)
+
+    switch (direction) {
+        case 'right':
+            return { x: r - bounds.left - 1, y: bounds.bottom - c + 1 }
+        case 'down':
+            return { x: bounds.right - c + 1, y: bounds.bottom - r + 1 }
+        case 'left':
+            return { x: bounds.right - r + 1, y: c - bounds.top - 1 }
+        case 'up':
+        default:
+            return { x: c - bounds.left - 1, y: r - bounds.top - 1 }
+    }
+}
+
+export function screenDeltaToLogicalCellOffset(
+    deltaX: number,
+    deltaY: number,
+    stepPx: number,
+    direction?: FigureMoveDirection,
+): { dx: number; dy: number } {
+    if (stepPx <= 0 || !Number.isFinite(stepPx)) {
+        return { dx: 0, dy: 0 }
+    }
+
+    const sx = deltaX / stepPx
+    const sy = deltaY / stepPx
+
+    switch (direction) {
+        case 'right':
+            return { dx: sy, dy: -sx }
+        case 'down':
+            return { dx: -sx, dy: -sy }
+        case 'left':
+            return { dx: -sy, dy: sx }
+        case 'up':
+        default:
+            return { dx: sx, dy: sy }
+    }
+}
+
+export function screenDeltaToLogicalCellDelta(
+    deltaX: number,
+    deltaY: number,
+    stepPx: number,
+    direction?: FigureMoveDirection,
+): { dx: number; dy: number } {
+    const offset = screenDeltaToLogicalCellOffset(deltaX, deltaY, stepPx, direction)
+    const dx = Math.round(offset.dx)
+    const dy = Math.round(offset.dy)
+
+    return { dx: dx === 0 ? 0 : dx, dy: dy === 0 ? 0 : dy }
+}
+
+export function resolveAreaOffsetFromAnchorDrag(
+    startCell: { x: number; y: number },
+    startMouse: { x: number; y: number },
+    currentMouse: { x: number; y: number },
+    stepPx: number,
+    direction?: FigureMoveDirection,
+): { x: number; y: number } | null {
+    const cellDelta = screenDeltaToLogicalCellDelta(
+        currentMouse.x - startMouse.x,
+        currentMouse.y - startMouse.y,
+        stepPx,
+        direction,
+    )
+    const x = Math.max(-MAX_MOVE_GRID_N, Math.min(MAX_MOVE_GRID_N, startCell.x + cellDelta.dx))
+    const y = Math.max(-MAX_MOVE_GRID_N, Math.min(MAX_MOVE_GRID_N, startCell.y + cellDelta.dy))
+
+    if (x === 0 && y === 0) {
+        return null
+    }
+
+    return { x, y }
+}
+
+function visualGridCellToCenter(
+    col: number,
+    row: number,
+    cellSize: number,
+    stepPx: number,
+): { x: number; y: number } {
+    return {
+        x: (col - 1) * stepPx + cellSize / 2,
+        y: (row - 1) * stepPx + cellSize / 2,
+    }
+}
+
+export function getAreaOffsetVisualCenter(
+    logicalX: number,
+    logicalY: number,
+    bounds: AreaGridBounds,
+    direction: FigureMoveDirection | undefined,
+    cellSize: number,
+    stepPx: number,
+): { x: number; y: number } {
+    const origin = getCellVisualPosition(0, 0, bounds, direction)
+    const plusX = getCellVisualPosition(1, 0, bounds, direction)
+    const plusY = getCellVisualPosition(0, 1, bounds, direction)
+    const originCenter = visualGridCellToCenter(origin.col, origin.row, cellSize, stepPx)
+    const plusXCenter = visualGridCellToCenter(plusX.col, plusX.row, cellSize, stepPx)
+    const plusYCenter = visualGridCellToCenter(plusY.col, plusY.row, cellSize, stepPx)
+    const vxX = plusXCenter.x - originCenter.x
+    const vxY = plusXCenter.y - originCenter.y
+    const vyX = plusYCenter.x - originCenter.x
+    const vyY = plusYCenter.y - originCenter.y
+
+    return {
+        x: originCenter.x + vxX * logicalX + vyX * logicalY,
+        y: originCenter.y + vxY * logicalX + vyY * logicalY,
+    }
+}
+
 export function transformGridBorderForDirection(
     border: 'top' | 'bottom' | 'left' | 'right',
     direction: FigureMoveDirection,
@@ -168,6 +289,18 @@ export function clampAreaGridBounds(bounds: AreaGridBounds, cells: FigureEventAr
         right: clampValue(bounds.right, minBounds.right),
         bottom: clampValue(bounds.bottom, minBounds.bottom),
         left: clampValue(bounds.left, minBounds.left),
+    }
+}
+
+export function expandBoundsToIncludeOffset(bounds: AreaGridBounds, x: number, y: number): AreaGridBounds {
+    const tx = Math.trunc(x)
+    const ty = Math.trunc(y)
+
+    return {
+        top: Math.max(bounds.top, ty < 0 ? -ty : 0),
+        right: Math.max(bounds.right, tx > 0 ? tx : 0),
+        bottom: Math.max(bounds.bottom, ty > 0 ? ty : 0),
+        left: Math.max(bounds.left, tx < 0 ? -tx : 0),
     }
 }
 

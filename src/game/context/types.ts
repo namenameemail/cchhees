@@ -1,6 +1,6 @@
 
 import { FigureId, FigureMoveRule, FigureMoveDirection, FigurePlacement, FigureViewParams, FigureCatalog, FigureTeams } from '../types/figures'
-import { FigureEventRule } from '../types/events'
+import { FigureEventAreaCell, FigureEventRule } from '../types/events'
 import { CellParameters } from '../types/cells'
 import { GameState } from '../types/gameState'
 import { SliceHistory } from '../types/history'
@@ -54,6 +54,10 @@ export interface GameContextValue {
 
     previewCellStyleRuleIndex?: number
     setPreviewCellStyleRuleIndex: (index: number | undefined) => void
+
+    /** Read-only preview of an `inBoardArea` condition's `cells`, shown on the real board while hovering its miniature. */
+    previewBoardAreaCells?: FigureEventAreaCell[]
+    setPreviewBoardAreaCells: (cells: FigureEventAreaCell[] | undefined) => void
     moveActiveCellFigureTo: (to: CellCoord) => void
     setCellFigure: (coord: CellCoord, figure: FigureId) => void
     setCellParameters: (coord: CellCoord) => void

@@ -32,7 +32,7 @@ describe('migrateFigureEventRule', () => {
         expect(migrated.conditions).toEqual([{
             subject: movedSubject,
             type: FigureEventConditionType.inBoardArea,
-            params: { x1: 3, y1: 4, x2: 3, y2: 4, movePhase: 'after' },
+            params: { cells: [{ x: 3, y: 4 }], movePhase: 'after' },
         }])
     })
 
@@ -110,7 +110,7 @@ describe('migrateConditionType', () => {
         expect(migrated).toEqual([{
             subject: movedSubject,
             type: FigureEventConditionType.inBoardArea,
-            params: { x1: 3, y1: 4, x2: 3, y2: 4, orientToTeamDirection: false, movePhase: 'after' },
+            params: { cells: [{ x: 3, y: 4 }], orientToTeamDirection: false, movePhase: 'after' },
         }])
     })
 
@@ -124,7 +124,7 @@ describe('migrateConditionType', () => {
         expect(migrated).toEqual([{
             subject: movedSubject,
             type: FigureEventConditionType.inBoardArea,
-            params: { x1: 3, y1: 4, x2: 3, y2: 4, orientToTeamDirection: undefined, movePhase: 'left' },
+            params: { cells: [{ x: 3, y: 4 }], orientToTeamDirection: undefined, movePhase: 'left' },
         }])
     })
 
@@ -138,7 +138,15 @@ describe('migrateConditionType', () => {
         expect(migrated).toEqual([{
             subject: movedSubject,
             type: FigureEventConditionType.inBoardArea,
-            params: { x1: 1, y1: 1, x2: 3, y2: 3, movePhase: 'after' },
+            params: {
+                cells: [
+                    { x: 1, y: 1 }, { x: 2, y: 1 }, { x: 3, y: 1 },
+                    { x: 1, y: 2 }, { x: 2, y: 2 }, { x: 3, y: 2 },
+                    { x: 1, y: 3 }, { x: 2, y: 3 }, { x: 3, y: 3 },
+                ],
+                orientToTeamDirection: undefined,
+                movePhase: 'after',
+            },
         }])
     })
 
@@ -222,24 +230,25 @@ describe('migrateConditionType', () => {
         expect(migrated).toEqual([{
             subject: movedSubject,
             type: FigureEventConditionType.inBoardArea,
-            params: { x1: 2, y1: 5, x2: 2, y2: 5, orientToTeamDirection: undefined, movePhase: 'after' },
+            params: { cells: [{ x: 2, y: 5 }], orientToTeamDirection: undefined, movePhase: 'after' },
         }])
     })
 
-    it('drops onCells with more than one cell and records it', () => {
-        droppedConditionsDuringMigration.length = 0
-
+    it('migrates onCells with more than one cell to inBoardArea(after) — now a full equivalent', () => {
         const migrated = migrateConditionType({
             subject: movedSubject,
             type: 'onCells',
             params: { cells: [{ x: 1, y: 1 }, { x: 2, y: 2 }], matchMode: 'any' },
         }, 'rule-with-onCells')
 
-        expect(migrated).toEqual([])
-        expect(droppedConditionsDuringMigration).toEqual([{
-            ruleId: 'rule-with-onCells',
-            conditionType: 'onCells',
-            reason: expect.any(String),
+        expect(migrated).toEqual([{
+            subject: movedSubject,
+            type: FigureEventConditionType.inBoardArea,
+            params: {
+                cells: [{ x: 1, y: 1 }, { x: 2, y: 2 }],
+                orientToTeamDirection: undefined,
+                movePhase: 'after',
+            },
         }])
     })
 

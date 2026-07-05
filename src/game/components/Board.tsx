@@ -45,7 +45,7 @@ export interface BoardProps {
 
 export const Board = forwardRef<SVGSVGElement, BoardProps>(function Board({ className }, ref) {
 
-    const { state, figuresSlice, mode, activeCell, figureCatalog, figureTeams, previewCellStyleRuleIndex, figureBoardAnimations, isFreeMoveEnabled } = useGameContext()
+    const { state, figuresSlice, mode, activeCell, figureCatalog, figureTeams, previewCellStyleRuleIndex, previewBoardAreaCells, figureBoardAnimations, isFreeMoveEnabled } = useGameContext()
     const selectionGradientId = useId().replace(/:/g, '')
     const selectionOverlayGradientId = useId().replace(/:/g, '')
     const legalMoveGradientId = useId().replace(/:/g, '')
@@ -340,6 +340,22 @@ export const Board = forwardRef<SVGSVGElement, BoardProps>(function Board({ clas
                 hoveredCoord={hoveredCoord}
             />
             <BoardFigureAnimationsLayer items={figureBoardAnimations.overlayItems} />
+            {previewBoardAreaCells && previewBoardAreaCells.length > 0 && (
+                <g pointerEvents="none">
+                    {previewBoardAreaCells.map((cell) => (
+                        <rect
+                            key={`${cell.x},${cell.y}`}
+                            x={(cell.x - 1) * cellXDistance}
+                            y={(cell.y - 1) * cellYDistance}
+                            width={cellXDistance}
+                            height={cellYDistance}
+                            fill="rgba(30,120,255,0.35)"
+                            stroke="rgba(30,120,255,0.9)"
+                            strokeWidth={1}
+                        />
+                    ))}
+                </g>
+            )}
             </g>
             {hasNumberings && (
                 <BoardAxisNumberingItemsLayer

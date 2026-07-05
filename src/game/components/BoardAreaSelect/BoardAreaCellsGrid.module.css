@@ -1,0 +1,13 @@
+.board {
+    display: block;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    background: white;
+    margin: 4px 0;
+}
+
+.boardOutline {
+    fill: none;
+    stroke: #ccc;
+    stroke-width: 1;
+}

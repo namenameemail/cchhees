@@ -18,7 +18,7 @@
 
 | Сокращение | Описание |
 |------------|----------|
-| О | Область доски (прямоугольник x1,y1,x2,y2) |
+| О | Область доски (произвольный набор клеток, абсолютные координаты) |
 | О Ф2 | Область фигуры (смещения относительно якоря + опционально фильтр якоря) |
 | XY | Клетка доски |
 | XY[] | Список клеток |
@@ -89,7 +89,17 @@
 | `hoppedOverFigures` | перепрыгнула фигуры | both | сф | Ф2[] (любой/все) | — |
 | `exitedBoard` | вышла за границу доски | both | сф | — | — |
 
+Поле `negated?: boolean` на любом условии инвертирует результат: условие проходит, если **без** negated не дало ни одного match-контекста. В UI — «!» между subject и type.
+
 Условия `landedOnCell`, `leftCell`, `landedInBoardArea`, `landedInFigureArea`, `figureEnteredArea`, `landedOnFigure`, `steppedOnByFigure`, `onCells`, `aboveFigures`, `belowFigures` удалены как отдельные типы — их сценарии покрываются `inBoardArea`/`inFigureArea`/`hasFigureInArea` с нужным `movePhase` (стековые `aboveFigures`/`belowFigures` убраны без замены). См. [Миграция удалённых типов](#миграция-удалённых-типов).
+
+#### UX выбора `inBoardArea`'s `cells`
+
+Область — произвольный набор клеток (`cells: {x,y}[]`, абсолютные 1-based координаты), редактируется двумя независимыми способами:
+- **Прямоугольник-хендлер в форме условия** (`BoardAreaRectPicker`) — мини-превью всей доски с 4 угловыми хендлерами; при перетаскивании любого хендлера `cells` **полностью заменяется** прямоугольником по текущим вершинам (старый непрямоугольный выбор теряется).
+- **Оверлей прямо на игровой доске** («Выбрать на доске») — клик по клетке добавляет/убирает её; протаскивание прямоугольной области инвертирует состояние каждой клетки внутри (клик — вырожденный случай протаскивания в одну клетку).
+
+Оба способа редактируют канонический (неповёрнутый) набор клеток; поворот под `moveDirection` применяется только в момент вычисления условия (см. `orientToTeamDirection` выше).
 
 #### `orientToTeamDirection` (галочка в UI)
 
@@ -100,7 +110,7 @@
 
 Якорь ориентации: figureId субъекта условия, якорной фигуры области, ходящей фигуры (`movedBy`), целевого субъекта действия; fallback — `ownerFigureId` правила.
 
-**Исключение — `inBoardArea`**: `x1,y1,x2,y2` там не смещение, а абсолютная область доски (операнд О), поэтому `orientToTeamDirection: true` не привязывает область к позиции фигуры — вместо этого сама область поворачивается в координатах доски (n×m) под `moveDirection` команды субъекта, независимо от текущей/предыдущей позиции фигуры:
+**Исключение — `inBoardArea`**: `cells` там — не смещения, а абсолютные координаты клеток доски (операнд О), поэтому `orientToTeamDirection: true` не привязывает клетки к позиции фигуры — вместо этого каждая клетка поворачивается в координатах доски (n×m) под `moveDirection` команды субъекта, независимо от текущей/предыдущей позиции фигуры:
 
 | `moveDirection` | `(x, y)` → абсолютные координаты доски |
 |---|---|
@@ -119,6 +129,18 @@
 - **`movedBy`**, **`hoppedOverFigures`**: subject применяется к **ходящей** фигуре (`actorPlacement`); сдвиг или список перепрыгнутых проверяются только если hopper/mover входит в subject.
 - **`exitedBoard`**: subject в runtime пока не проверяется (placeholder для правил `leaveBoard`).
 
+#### Семантика `hoppedFigures`
+
+Список `hoppedFigures` в контексте `onMove` заполняется **единым правилом**, независимо от варианта `jumpOver` в move rules:
+
+- Путь — промежуточные клетки min-unit луча `from → to`: `g = gcd(|Δi|, |Δj|)`, unit-шаг `(Δi/g, Δj/g)`, клетки `from + unit * step` для `step = 1 .. g-1`.
+- На каждой промежуточной клетке учитываются **все фигуры стека**; клетки `from` и `to` не входят в путь.
+- Собственный `instanceId` актора (`actorPlacement`) исключается.
+- Одинаково для `stepCause: 'manual'` (ручной ход) и `'displacement'` (`displaceFigure`).
+- Вариант хода **`jumpOver`** влияет только на **допустимость** хода (`isFigureMoveAllowed`); на состав `hoppedFigures` для событий не влияет.
+
+Субъект **`$hoppedOver`** в действиях резолвится из этого же списка (позиции на доске до хода).
+
 #### Семантика `hasFigureInArea`
 
 - Область (`cells`) — смещения относительно позиции субъекта, взятой в фазе `movePhase` (для сф — честно `from`/`to` в зависимости от фазы; ранее было расхождение — субъект сф всегда неявно брал позицию до хода независимо от намерения, теперь это явно управляется `movePhase`).
@@ -132,15 +154,16 @@
 
 | Старый тип | Новый эквивалент |
 |---|---|
-| `landedOnCell(x,y)` | `inBoardArea{x1:x,y1:y,x2:x,y2:y, movePhase:'after'}` |
-| `leftCell(x,y)` | `inBoardArea{x1:x,y1:y,x2:x,y2:y, movePhase:'left'}` |
-| `landedInBoardArea` | `inBoardArea{..., movePhase:'after'}` |
+| `landedOnCell(x,y)` | `inBoardArea{cells:[{x,y}], movePhase:'after'}` |
+| `leftCell(x,y)` | `inBoardArea{cells:[{x,y}], movePhase:'left'}` |
+| `landedInBoardArea{x1,y1,x2,y2}` | `inBoardArea{cells: <прямоугольник x1..x2,y1..y2 развёрнутый в клетки>, movePhase:'after'}` |
 | `landedInFigureArea` / `figureEnteredArea` | `inFigureArea{..., movePhase:'entered'}` |
 | `landedOnFigure{figures,matchMode,stackTarget,stackIndex}` | `hasFigureInArea{cells:[{0,0}], figures, matchMode, movePhase:'after'}` (теряет `stackTarget`/`stackIndex`) |
 | `steppedOnByFigure{stepperFigures,matchMode}` (subject нф) | `hasFigureInArea{cells:[{0,0}], figures:stepperFigures, matchMode, movePhase:'after'}`, subject остаётся нф |
-| `onCells{cells[]}`, 1 клетка | `inBoardArea` (вырожденный прямоугольник) |
-| `onCells{cells[]}`, ≥2 клеток | нет эквивалента — условие отбрасывается при загрузке старого проекта (см. debug-log) |
+| `onCells{cells[]}` (любое число клеток) | `inBoardArea{cells, movePhase:'after'}` — теперь полный эквивалент, включая ≥2 клеток |
 | `aboveFigures` / `belowFigures` | нет эквивалента — условие отбрасывается при загрузке старого проекта (см. debug-log) |
+
+Сохранённые проекты со старой формой `inBoardArea{x1,y1,x2,y2}` (до перехода на `cells`) само-мигрируют в `cells` при нормализации (`figureView.ts`, по форме данных — `x1` без `cells`).
 
 Миграция выполняется автоматически при загрузке старых сохранённых правил (`migrateEventRules.ts`, `normalizeMoveVariant`).
 

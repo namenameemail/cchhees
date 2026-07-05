@@ -40,6 +40,7 @@ function summarizeCondition(condition: FigureEventCondition | undefined) {
         type: condition.type,
         subject: condition.subject,
         params: condition.params,
+        negated: condition.negated,
     }
 }
 

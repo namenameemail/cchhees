@@ -1,0 +1,56 @@
+.root {
+    position: relative;
+    flex: 0 0 auto;
+    height: var(--negated-size, 32px);
+    width: 6px;
+    overflow: hidden;
+    transition: width 0.12s ease;
+    box-sizing: border-box;
+}
+
+.root:hover,
+.rootActive {
+    width: var(--negated-size, 32px);
+}
+
+.btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--negated-size, 32px);
+    height: var(--negated-size, 32px);
+    margin: 0;
+    padding: 0;
+    border: none;
+    border-radius: 2px;
+    background: #e8e8e8;
+    cursor: pointer;
+    font-size: calc(var(--negated-size, 32px) * 0.55);
+    font-weight: 600;
+    line-height: 1;
+    color: #888;
+    opacity: 0;
+    box-sizing: border-box;
+}
+
+.root:hover .btn {
+    opacity: 0.55;
+}
+
+.btnActive {
+    opacity: 1;
+    color: #c33;
+    font-weight: 700;
+}
+
+.rootActive .btnActive {
+    opacity: 1;
+}
+
+.btn:hover {
+    opacity: 0.85;
+}
+
+.btnActive:hover {
+    opacity: 1;
+}

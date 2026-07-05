@@ -20,6 +20,7 @@ import {
 import { FigureId } from '../../types/figures'
 import { FigureSVG } from '../FigureSVG'
 import styles from './FigureStateSelect.module.css'
+import { resolvePanelVerticalPlacement } from './panelPosition'
 import { StatesPanelPortal } from './StatesPanelPortal'
 
 const FIGURES_PER_ROW = 5
@@ -122,10 +123,8 @@ export const FigureStateSelect: FC<FigureStateSelectProps> = ({
 
         const rect = root.getBoundingClientRect()
         const panelHeight = figuresPanelRef.current?.offsetHeight ?? estimatePanelHeight()
-        const spaceBelow = window.innerHeight - rect.top
-        const spaceAbove = rect.bottom
 
-        setOpenUpward(spaceBelow < panelHeight && spaceAbove >= spaceBelow)
+        setOpenUpward(resolvePanelVerticalPlacement(rect, panelHeight) === 'above')
     }, [estimatePanelHeight])
 
     useLayoutEffect(() => {
@@ -386,7 +385,10 @@ export const FigureStateSelect: FC<FigureStateSelectProps> = ({
             {isFiguresOpen && !disabled && (
                 <div
                     ref={figuresPanelRef}
-                    className={cn(styles.figuresPanel, openUpward && styles.figuresPanelUp)}
+                    className={cn(
+                        styles.figuresPanel,
+                        openUpward ? styles.figuresPanelAbove : styles.figuresPanelBelow,
+                    )}
                     style={{ width: figuresPanelWidth }}
                     tabIndex={-1}
                     onMouseEnter={handleFiguresPanelMouseEnter}

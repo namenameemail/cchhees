@@ -8,19 +8,22 @@ import {
 } from 'bbuutoonnss'
 import { FigureId, FigureMoveDirection } from '../../types/figures'
 import { FigureEventAreaCell } from '../../types/events'
+import { resolveMoveDirectionAngleDegrees } from '../../moveRules'
 import { FigureSVG } from '../FigureSVG'
 import {
     AREA_GRID_AREA_SIZE,
     AreaGridBounds,
     clampAreaGridBounds,
     getCellVisualPosition,
+    getAreaOffsetVisualCenter,
     getMinAreaGridBounds,
     getVisualGridDimensions,
     hasAreaCell,
     isCenterOffset,
     iterGridCellsAsymmetric,
-    MAX_AREA_GRID_N,
     normalizeAreaCells,
+    resolveAreaOffsetFromAnchorDrag,
+    screenDeltaToLogicalCellOffset,
     setAreaCell,
     toggleAreaCell,
     transformGridBorderForDirection,
@@ -39,6 +42,7 @@ export interface FigureAreaGridProps {
 }
 
 const AREA_GRID_DRAG_PIXELS_PER_STEP = 8
+const ANCHOR_DRAG_MOVE_THRESHOLD_PX = 4
 
 type GridBorder = 'top' | 'bottom' | 'left' | 'right'
 type GridCorner = 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight'
@@ -84,12 +88,39 @@ export const FigureAreaGrid: FC<FigureAreaGridProps> = ({
     const normalizedCells = useMemo(() => normalizeAreaCells(cells), [cells])
     const minBounds = useMemo(() => getMinAreaGridBounds(normalizedCells), [normalizedCells])
     const [bounds, setBounds] = useState<AreaGridBounds>(minBounds)
+    const boundsRef = useRef(bounds)
+    boundsRef.current = bounds
     const [gridAreaSize, setGridAreaSize] = useState(AREA_GRID_AREA_SIZE)
     const gridAreaRef = useRef<HTMLDivElement>(null)
     const normalizedCellsRef = useRef(normalizedCells)
     normalizedCellsRef.current = normalizedCells
-    // Set to true before emitting a change so the cells effect can skip the reset
     const internalChangeRef = useRef(false)
+    const suppressClickRef = useRef(false)
+    const lastDragCellRef = useRef<{ x: number; y: number } | null>(null)
+    const anchorDragRef = useRef<{
+        active: boolean
+        moved: boolean
+        pointerId: number
+        startX: number
+        startY: number
+        startCell: { x: number; y: number }
+        stepPx: number
+        fromCenter: boolean
+        selectedOnDown: boolean
+    } | null>(null)
+    const [anchorDragging, setAnchorDragging] = useState(false)
+    const [anchorDragPreview, setAnchorDragPreview] = useState<{ logicalX: number; logicalY: number } | null>(null)
+
+    const emitChange = useCallback((nextCells: FigureEventAreaCell[]) => {
+        internalChangeRef.current = true
+        onChange(normalizeAreaCells(nextCells))
+    }, [onChange])
+
+    const applyMinBounds = useCallback((cells: FigureEventAreaCell[]) => {
+        const next = getMinAreaGridBounds(cells)
+        boundsRef.current = next
+        setBounds(next)
+    }, [])
 
     // When cells change from outside (switching moves): reset to minimum.
     // When cells change from our own edit: skip reset, let the clamp effect handle expansion.
@@ -106,10 +137,27 @@ export const FigureAreaGrid: FC<FigureAreaGridProps> = ({
         setBounds(getMinAreaGridBounds(normalizedCellsRef.current))
     }, [previewFigureId, previewStateIndex])
 
-    // Expand bounds if a newly added cell falls outside the current grid
     useEffect(() => {
+        if (singleCell) {
+            applyMinBounds(normalizedCells)
+            return
+        }
+
         setBounds(current => clampAreaGridBounds(current, normalizedCells))
-    }, [normalizedCells])
+    }, [normalizedCells, singleCell, applyMinBounds])
+
+    useEffect(() => {
+        if (!anchorDragging) {
+            return
+        }
+
+        const previousCursor = document.body.style.cursor
+        document.body.style.cursor = 'none'
+
+        return () => {
+            document.body.style.cursor = previousCursor
+        }
+    }, [anchorDragging])
 
     useEffect(() => {
         const gridArea = gridAreaRef.current
@@ -129,11 +177,6 @@ export const FigureAreaGrid: FC<FigureAreaGridProps> = ({
 
         return () => observer.disconnect()
     }, [])
-
-    const emitChange = useCallback((nextCells: FigureEventAreaCell[]) => {
-        internalChangeRef.current = true
-        onChange(normalizeAreaCells(nextCells))
-    }, [onChange])
 
     const handleBoundChange = useCallback((field: keyof AreaGridBounds, value: number) => {
         setBounds(current => {
@@ -185,12 +228,186 @@ export const FigureAreaGrid: FC<FigureAreaGridProps> = ({
         event.preventDefault()
         event.stopPropagation()
 
+        if (suppressClickRef.current) {
+            suppressClickRef.current = false
+            return
+        }
+
         if (isCenterOffset(x, y)) {
             return
         }
 
         emitChange(singleCell ? setAreaCell(normalizedCells, x, y) : toggleAreaCell(normalizedCells, x, y))
     }, [emitChange, normalizedCells, singleCell])
+
+    const finishAnchorDrag = useCallback((event?: PointerEvent) => {
+        const drag = anchorDragRef.current
+
+        if (!drag?.active) {
+            return
+        }
+
+        const movedByPointer = event !== undefined && (
+            Math.abs(event.clientX - drag.startX) > ANCHOR_DRAG_MOVE_THRESHOLD_PX
+            || Math.abs(event.clientY - drag.startY) > ANCHOR_DRAG_MOVE_THRESHOLD_PX
+        )
+        const moved = drag.moved || movedByPointer
+
+        if (moved) {
+            suppressClickRef.current = true
+        } else if (drag.fromCenter && onOrientToggle) {
+            onOrientToggle()
+        } else if (drag.selectedOnDown) {
+            suppressClickRef.current = true
+        }
+
+        anchorDragRef.current = null
+        lastDragCellRef.current = null
+        setAnchorDragPreview(null)
+        setAnchorDragging(false)
+    }, [onOrientToggle])
+
+    const applyAnchorDragPointer = useCallback((x: number, y: number) => {
+        const tx = Math.trunc(x)
+        const ty = Math.trunc(y)
+        const nextCell = [{ x: tx, y: ty }]
+
+        applyMinBounds(nextCell)
+
+        if (lastDragCellRef.current?.x === tx && lastDragCellRef.current?.y === ty) {
+            return
+        }
+
+        lastDragCellRef.current = { x: tx, y: ty }
+        emitChange(nextCell)
+    }, [applyMinBounds, emitChange])
+
+    const beginSingleCellDrag = useCallback((
+        event: React.PointerEvent<HTMLDivElement>,
+        fromCenter: boolean,
+        grabX: number,
+        grabY: number,
+    ) => {
+        const gridEl = gridAreaRef.current
+        const gridWidth = gridEl?.clientWidth || gridAreaSize
+        const visualDims = getVisualGridDimensions(boundsRef.current, moveDirection)
+        const cellSize = gridWidth > 0
+            ? Math.max(1, Math.floor((gridWidth - (visualDims.cols - 1)) / visualDims.cols))
+            : 1
+
+        event.preventDefault()
+        event.stopPropagation()
+        gridEl?.setPointerCapture(event.pointerId)
+        lastDragCellRef.current = null
+        anchorDragRef.current = {
+            active: true,
+            moved: false,
+            pointerId: event.pointerId,
+            startX: event.clientX,
+            startY: event.clientY,
+            startCell: fromCenter ? { x: 0, y: 0 } : { x: grabX, y: grabY },
+            stepPx: cellSize + 1,
+            fromCenter,
+            selectedOnDown: false,
+        }
+        setAnchorDragging(true)
+    }, [gridAreaSize, moveDirection])
+
+    const handleCenterPointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+        if (!singleCell) {
+            return
+        }
+
+        beginSingleCellDrag(event, true, 0, 0)
+    }, [singleCell, beginSingleCellDrag])
+
+    const handleCellPointerDown = useCallback((
+        event: React.PointerEvent<HTMLDivElement>,
+        x: number,
+        y: number,
+        isActive: boolean,
+    ) => {
+        if (!singleCell) {
+            return
+        }
+
+        beginSingleCellDrag(event, false, x, y)
+
+        if (!isActive) {
+            applyAnchorDragPointer(x, y)
+
+            if (anchorDragRef.current) {
+                anchorDragRef.current.selectedOnDown = true
+            }
+        }
+    }, [singleCell, beginSingleCellDrag, applyAnchorDragPointer])
+
+    const handleGridPointerMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+        const drag = anchorDragRef.current
+
+        if (!singleCell || !drag?.active || drag.pointerId !== event.pointerId) {
+            return
+        }
+
+        const pixelDeltaX = event.clientX - drag.startX
+        const pixelDeltaY = event.clientY - drag.startY
+        const fractional = screenDeltaToLogicalCellOffset(
+            pixelDeltaX,
+            pixelDeltaY,
+            drag.stepPx,
+            moveDirection,
+        )
+        const logicalX = drag.startCell.x + fractional.dx
+        const logicalY = drag.startCell.y + fractional.dy
+
+        if (pixelDeltaX !== 0 || pixelDeltaY !== 0) {
+            setAnchorDragPreview({ logicalX, logicalY })
+        } else {
+            setAnchorDragPreview(null)
+        }
+
+        const offset = resolveAreaOffsetFromAnchorDrag(
+            drag.startCell,
+            { x: drag.startX, y: drag.startY },
+            { x: event.clientX, y: event.clientY },
+            drag.stepPx,
+            moveDirection,
+        )
+
+        if (!offset) {
+            return
+        }
+
+        drag.moved = true
+        applyAnchorDragPointer(offset.x, offset.y)
+    }, [singleCell, moveDirection, applyAnchorDragPointer])
+
+    const handleGridPointerUp = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+        if (anchorDragRef.current?.pointerId !== event.pointerId) {
+            return
+        }
+
+        if (gridAreaRef.current?.hasPointerCapture(event.pointerId)) {
+            gridAreaRef.current.releasePointerCapture(event.pointerId)
+        }
+
+        finishAnchorDrag(event.nativeEvent)
+    }, [finishAnchorDrag])
+
+    useEffect(() => {
+        if (!anchorDragging) {
+            return
+        }
+
+        const handleWindowPointerUp = (event: PointerEvent) => {
+            if (anchorDragRef.current?.pointerId === event.pointerId) {
+                finishAnchorDrag(event)
+            }
+        }
+
+        window.addEventListener('pointerup', handleWindowPointerUp)
+        return () => window.removeEventListener('pointerup', handleWindowPointerUp)
+    }, [anchorDragging, finishAnchorDrag])
 
     const gridCells = useMemo(() => iterGridCellsAsymmetric(bounds), [bounds])
     const visualDims = useMemo(
@@ -210,14 +427,10 @@ export const FigureAreaGrid: FC<FigureAreaGridProps> = ({
         }
     }, [moveDirection])
 
-    const teamArrowAngle = useMemo(() => {
-        switch (moveDirection) {
-            case 'right': return 90
-            case 'down': return 180
-            case 'left': return -90
-            default: return 0
-        }
-    }, [moveDirection])
+    const teamArrowAngle = useMemo(
+        () => resolveMoveDirectionAngleDegrees(moveDirection),
+        [moveDirection],
+    )
 
     const arrowMarkerId = useId().replace(/:/g, 'a')
 
@@ -273,16 +486,74 @@ export const FigureAreaGrid: FC<FigureAreaGridProps> = ({
         )
     }, [singleCell, normalizedCells, gridAreaSize, bounds, moveDirection, cellSize, visualDims, arrowMarkerId])
 
+    const dragPreviewSvg = useMemo(() => {
+        if (!singleCell || !anchorDragging || !anchorDragPreview || gridAreaSize === 0) {
+            return null
+        }
+
+        const step = cellSize + 1
+        const start = getAreaOffsetVisualCenter(0, 0, bounds, moveDirection, cellSize, step)
+        const end = getAreaOffsetVisualCenter(
+            anchorDragPreview.logicalX,
+            anchorDragPreview.logicalY,
+            bounds,
+            moveDirection,
+            cellSize,
+            step,
+        )
+        const dist = Math.hypot(end.x - start.x, end.y - start.y)
+
+        if (dist < 1) {
+            return null
+        }
+
+        const svgH = Math.round(gridAreaSize * visualDims.rows / visualDims.cols)
+
+        return (
+            <svg
+                style={{ position: 'absolute', top: 0, left: 0, pointerEvents: 'none', zIndex: 2 }}
+                width={gridAreaSize}
+                height={svgH}
+                viewBox={`0 0 ${gridAreaSize} ${svgH}`}
+            >
+                <line
+                    x1={start.x}
+                    y1={start.y}
+                    x2={end.x}
+                    y2={end.y}
+                    stroke="rgba(30, 80, 200, 0.35)"
+                    strokeWidth={1.5}
+                    strokeDasharray="4 3"
+                />
+                <circle
+                    cx={end.x}
+                    cy={end.y}
+                    r={Math.max(2, cellSize * 0.12)}
+                    fill="rgba(30, 80, 200, 0.5)"
+                />
+            </svg>
+        )
+    }, [singleCell, anchorDragging, anchorDragPreview, gridAreaSize, bounds, moveDirection, cellSize, visualDims])
+
     return (
         <div className={styles.areaGrid}>
-            <div className={styles.gridFrame}>
+            <div className={[
+                styles.gridFrame,
+                singleCell && anchorDragging ? styles.gridFrameAnchorDragging : '',
+            ].filter(Boolean).join(' ')}>
                 <div
                     ref={gridAreaRef}
-                    className={styles.gridArea}
+                    className={[
+                        styles.gridArea,
+                        singleCell ? styles.gridAreaSingleCell : '',
+                        singleCell && anchorDragging ? styles.gridAreaSingleCellAnchorDragging : '',
+                    ].filter(Boolean).join(' ')}
                     style={{
                         '--grid-cols': visualDims.cols,
                         '--grid-rows': visualDims.rows,
                     } as React.CSSProperties}
+                    onPointerMove={singleCell ? handleGridPointerMove : undefined}
+                    onPointerUp={singleCell ? handleGridPointerUp : undefined}
                 >
                     {gridCells.map(({ x, y }) => {
                         const { col, row } = getCellVisualPosition(x, y, bounds, moveDirection)
@@ -293,14 +564,22 @@ export const FigureAreaGrid: FC<FigureAreaGridProps> = ({
                         if (isCenter) {
                             const centerClassName = [
                                 styles.cellCenter,
-                                onOrientToggle ? styles.cellCenterInteractive : '',
+                                singleCell ? styles.cellCenterDraggable : '',
+                                anchorDragging ? styles.cellCenterDragging : '',
+                                !singleCell && onOrientToggle ? styles.cellCenterInteractive : '',
                             ].filter(Boolean).join(' ')
 
-                            const orientTitle = onOrientToggle
-                                ? (orientToTeamDirection
-                                    ? 'Направление команды (клик — переключить на координаты доски)'
-                                    : 'Координаты доски (клик — переключить на направление команды)')
-                                : 'Якорная фигура'
+                            const orientTitle = singleCell
+                                ? (onOrientToggle
+                                    ? (orientToTeamDirection
+                                        ? 'Перетащите для смещения; клик — переключить на координаты доски'
+                                        : 'Перетащите для смещения; клик — переключить на направление команды')
+                                    : 'Перетащите для выбора смещения')
+                                : (onOrientToggle
+                                    ? (orientToTeamDirection
+                                        ? 'Направление команды (клик — переключить на координаты доски)'
+                                        : 'Координаты доски (клик — переключить на направление команды)')
+                                    : 'Якорная фигура')
 
                             return (
                                 <div
@@ -308,7 +587,8 @@ export const FigureAreaGrid: FC<FigureAreaGridProps> = ({
                                     className={centerClassName}
                                     style={cellStyle}
                                     title={orientTitle}
-                                    onClick={onOrientToggle}
+                                    onClick={!singleCell ? onOrientToggle : undefined}
+                                    onPointerDown={singleCell ? handleCenterPointerDown : undefined}
                                 >
                                     {previewFigureId ? (
                                         <div
@@ -356,23 +636,33 @@ export const FigureAreaGrid: FC<FigureAreaGridProps> = ({
                         const cellClassName = [
                             styles.cell,
                             isActive ? styles.cellActive : styles.cellEmpty,
+                            singleCell ? styles.cellDraggable : '',
+                            singleCell && anchorDragging ? styles.cellDragging : '',
                         ].filter(Boolean).join(' ')
+
+                        const cellTitle = singleCell
+                            ? (isActive
+                                ? `Перетащите для смещения; клик — убрать (${x}, ${y})`
+                                : `Перетащите для смещения; клик — выбрать (${x}, ${y})`)
+                            : (isActive
+                                ? `Убрать клетку (${x}, ${y})`
+                                : `Добавить клетку (${x}, ${y})`)
 
                         return (
                             <div
                                 key={`${x},${y}`}
                                 className={cellClassName}
                                 style={cellStyle}
-                                title={isActive
-                                    ? `Убрать клетку (${x}, ${y})`
-                                    : `Добавить клетку (${x}, ${y})`}
+                                title={cellTitle}
                                 onClick={event => handleCellClick(event, x, y)}
+                                onPointerDown={singleCell ? event => handleCellPointerDown(event, x, y, isActive) : undefined}
                             />
                         )
                     })}
                 </div>
+                {dragPreviewSvg}
                 {arrowSvg}
-                {GRID_BORDER_HANDLES.map(({ border, className }) => {
+                {!singleCell && GRID_BORDER_HANDLES.map(({ border, className }) => {
                     const transformedBorder = moveDirection ? transformGridBorderForDirection(border, moveDirection) : border
                     return (
                         <DragHandler<number>
@@ -388,7 +678,7 @@ export const FigureAreaGrid: FC<FigureAreaGridProps> = ({
                         />
                     )
                 })}
-                {GRID_CORNER_HANDLES.map(({ corner, className }) => {
+                {!singleCell && GRID_CORNER_HANDLES.map(({ corner, className }) => {
                     const [pb1, pb2] = GRID_CORNER_BORDERS[corner]
                     const lb1 = moveDirection ? transformGridBorderForDirection(pb1, moveDirection) : pb1
                     const lb2 = moveDirection ? transformGridBorderForDirection(pb2, moveDirection) : pb2

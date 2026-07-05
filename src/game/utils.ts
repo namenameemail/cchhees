@@ -101,6 +101,7 @@ export const defaultGameContextValue: GameContextValue = {
     toggleFreeMove: mockFn,
     setActiveCell: mockFn,
     setPreviewCellStyleRuleIndex: mockFn,
+    setPreviewBoardAreaCells: mockFn,
     moveActiveCellFigureTo: mockFn,
     setCellFigure: mockFn,
     setCellParameters: mockFn,

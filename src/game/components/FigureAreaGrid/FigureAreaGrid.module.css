@@ -52,6 +52,16 @@
     --max-grid-height: 200px;
 }
 
+.gridFrameAnchorDragging,
+.gridFrameAnchorDragging * {
+    cursor: none !important;
+}
+
+.gridAreaSingleCellAnchorDragging,
+.gridAreaSingleCellAnchorDragging * {
+    cursor: none !important;
+}
+
 .gridResizeHandleTop,
 .gridResizeHandleBottom {
     position: absolute;
@@ -143,6 +153,10 @@
     user-select: none;
 }
 
+.gridAreaSingleCell {
+    touch-action: none;
+}
+
 .cell {
     position: relative;
     min-width: 0;
@@ -156,6 +170,15 @@
 
 .cellEmpty:hover {
     background: #f0f8ff;
+}
+
+.cellDraggable {
+    cursor: grab;
+}
+
+.cellDragging,
+.cellDragging:hover {
+    cursor: none;
 }
 
 .cellActive {
@@ -184,6 +207,15 @@
 
 .cellCenterInteractive {
     cursor: pointer;
+}
+
+.cellCenterDraggable {
+    cursor: grab;
+}
+
+.cellCenterDragging,
+.cellCenterDragging:hover {
+    cursor: grabbing;
 }
 
 .cellCenterInteractive:hover .orientIndicator {

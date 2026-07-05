@@ -26,6 +26,7 @@ import {
     PersistedFigureEventRule,
 } from '../types/events'
 import { logFigureConditionDropped } from '../figureEventRulesDebugLog'
+import { cellsFromRect } from '../figureAreaCells'
 
 const MOVED_SUBJECT: FigureEventConditionSubject = {
     entries: [{ figureId: FIGURE_SUBJECT_MOVED }],
@@ -74,7 +75,7 @@ export function migrateConditionType(
                 subject: condition.subject,
                 type: FigureEventConditionType.inBoardArea,
                 params: {
-                    x1: p.x, y1: p.y, x2: p.x, y2: p.y,
+                    cells: cellsFromRect({ x1: p.x, y1: p.y, x2: p.x, y2: p.y }),
                     orientToTeamDirection: p.orientToTeamDirection,
                     movePhase: 'after',
                 },
@@ -89,7 +90,7 @@ export function migrateConditionType(
                 subject: condition.subject,
                 type: FigureEventConditionType.inBoardArea,
                 params: {
-                    x1: p.x, y1: p.y, x2: p.x, y2: p.y,
+                    cells: cellsFromRect({ x1: p.x, y1: p.y, x2: p.x, y2: p.y }),
                     orientToTeamDirection: p.orientToTeamDirection,
                     movePhase: 'left',
                 },
@@ -103,7 +104,11 @@ export function migrateConditionType(
             return [{
                 subject: condition.subject,
                 type: FigureEventConditionType.inBoardArea,
-                params: { ...p, movePhase: 'after' },
+                params: {
+                    cells: cellsFromRect(p),
+                    orientToTeamDirection: p.orientToTeamDirection,
+                    movePhase: 'after',
+                },
             }]
         }
         case LegacyFigureEventConditionType.landedInFigureArea:
@@ -152,20 +157,18 @@ export function migrateConditionType(
         }
         case LegacyFigureEventConditionType.onCells: {
             const p = condition.params as LegacyFigureEventConditionParamsOnCells | undefined
-            if (p?.cells?.length === 1) {
-                const c = p.cells[0]
-                return [{
-                    subject: condition.subject,
-                    type: FigureEventConditionType.inBoardArea,
-                    params: {
-                        x1: c.x, y1: c.y, x2: c.x, y2: c.y,
-                        orientToTeamDirection: p.orientToTeamDirection,
-                        movePhase: 'after',
-                    },
-                }]
+            if (!p?.cells?.length) {
+                return []
             }
-            reportDroppedCondition(condition.type, 'onCells with more than one cell has no rectangular equivalent', ruleId)
-            return []
+            return [{
+                subject: condition.subject,
+                type: FigureEventConditionType.inBoardArea,
+                params: {
+                    cells: p.cells,
+                    orientToTeamDirection: p.orientToTeamDirection,
+                    movePhase: 'after',
+                },
+            }]
         }
         case LegacyFigureEventConditionType.aboveFigures:
         case LegacyFigureEventConditionType.belowFigures:
@@ -191,7 +194,7 @@ function migrateEnterCell(params?: LegacyFigureEventParamsEnterCell): FigureEven
     return [{
         subject: MOVED_SUBJECT,
         type: FigureEventConditionType.inBoardArea,
-        params: { x1: params.x, y1: params.y, x2: params.x, y2: params.y, movePhase: 'after' },
+        params: { cells: cellsFromRect({ x1: params.x, y1: params.y, x2: params.x, y2: params.y }), movePhase: 'after' },
     }]
 }
 
@@ -203,7 +206,7 @@ function migrateLeaveCell(params?: LegacyFigureEventParamsEnterCell): FigureEven
     return [{
         subject: MOVED_SUBJECT,
         type: FigureEventConditionType.inBoardArea,
-        params: { x1: params.x, y1: params.y, x2: params.x, y2: params.y, movePhase: 'left' },
+        params: { cells: cellsFromRect({ x1: params.x, y1: params.y, x2: params.x, y2: params.y }), movePhase: 'left' },
     }]
 }
 
@@ -216,10 +219,7 @@ function migrateEnterRect(params?: LegacyFigureEventParamsEnterRect): FigureEven
         subject: MOVED_SUBJECT,
         type: FigureEventConditionType.inBoardArea,
         params: {
-            x1: params.x1,
-            y1: params.y1,
-            x2: params.x2,
-            y2: params.y2,
+            cells: cellsFromRect(params),
             movePhase: 'after',
         },
     }]

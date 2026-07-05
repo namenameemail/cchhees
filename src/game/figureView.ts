@@ -61,6 +61,7 @@ import {
 } from './types/events'
 import { migrateConditionsArray, migrateFigureEventRule } from './events/migrateEventRules'
 import {
+    cellsFromRect,
     migrateLegacyFigureAreaCells,
     normalizeFigureAreaCells,
 } from './figureAreaCells'
@@ -673,6 +674,7 @@ function tryNormalizeFigureEventCondition(
             subject,
             type: condition.type,
             ...(params !== undefined ? { params } : {}),
+            ...(condition.negated ? { negated: true } : {}),
         },
     }
 }
@@ -733,17 +735,27 @@ function normalizeFigureEventConditionParams(
 ): FigureEventCondition['params'] | undefined {
     switch (type) {
         case FigureEventConditionType.inBoardArea: {
-            const rect = params as { x1?: number; y1?: number; x2?: number; y2?: number } | undefined
-            if (!rect) {
+            const areaParams = params as {
+                cells?: FigureEventAreaCell[]
+                x1?: number; y1?: number; x2?: number; y2?: number
+            } | undefined
+            if (!areaParams) {
                 return undefined
             }
 
-            return withMovePhase(withOrientFlag({
-                x1: Math.max(1, Math.trunc(rect.x1 ?? 1)),
-                y1: Math.max(1, Math.trunc(rect.y1 ?? 1)),
-                x2: Math.max(1, Math.trunc(rect.x2 ?? 1)),
-                y2: Math.max(1, Math.trunc(rect.y2 ?? 1)),
-            }, rect), params)
+            // Self-upgrade: projects saved before the rect->cells rework still have {x1,y1,x2,y2}.
+            const cells = areaParams.cells
+                ? normalizeFigureAreaCells(areaParams.cells)
+                : cellsFromRect({
+                    x1: areaParams.x1 ?? 1,
+                    y1: areaParams.y1 ?? 1,
+                    x2: areaParams.x2 ?? 1,
+                    y2: areaParams.y2 ?? 1,
+                })
+
+            // Unlike hasFigureInArea/inFigureArea, an empty selection is a valid (if inert) state here —
+            // the picker starts from zero cells, so don't drop the whole condition while it's empty.
+            return withMovePhase(withOrientFlag({ cells }, params), params)
         }
         case FigureEventConditionType.inFigureArea: {
             const areaParams = params as { cells?: FigureEventAreaCell[]; includePassive?: boolean } & OrientableCoordinates | undefined

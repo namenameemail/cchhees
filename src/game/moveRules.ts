@@ -149,6 +149,52 @@ export function collectMinUnitPathCells(
     return cells
 }
 
+export function collectMinUnitPathCellsFromDelta(
+    from: CellCoord,
+    to: CellCoord,
+): CellCoord[] {
+    const di = to.i - from.i
+    const dj = to.j - from.j
+
+    if (di === 0 && dj === 0) {
+        return []
+    }
+
+    const g = gcd(Math.abs(di), Math.abs(dj))
+
+    return collectMinUnitPathCells(from, { x: di / g, y: dj / g }, g)
+}
+
+export function collectHoppedFiguresOnPath(
+    from: CellCoord,
+    to: CellCoord,
+    figuresByCoord: FiguresSlice['figuresByCoord'],
+    actorPlacement?: FigurePlacement,
+): FigurePlacement[] {
+    const pathCells = collectMinUnitPathCellsFromDelta(from, to)
+    const seen = new Set<string>()
+    const hopped: FigurePlacement[] = []
+
+    for (const coord of pathCells) {
+        const stack = figuresByCoord[coordKey(coord)] ?? []
+
+        for (const placement of stack) {
+            if (actorPlacement && placement.instanceId === actorPlacement.instanceId) {
+                continue
+            }
+
+            if (seen.has(placement.instanceId)) {
+                continue
+            }
+
+            seen.add(placement.instanceId)
+            hopped.push(placement)
+        }
+    }
+
+    return hopped
+}
+
 function isOccupiedByOther(
     coord: CellCoord,
     figuresByCoord: FiguresSlice['figuresByCoord'],
@@ -425,7 +471,7 @@ function satisfiesJumpOverVariant(ctx: MoveCheckContext): boolean {
         return false
     }
 
-    const hoppedFigures = satisfiesJumpOverMove(
+    if (!satisfiesJumpOverMove(
         ctx.from,
         ctx.to,
         ctx.orientedRule,
@@ -434,11 +480,16 @@ function satisfiesJumpOverVariant(ctx: MoveCheckContext): boolean {
         ctx.figuresByCoord,
         ctx.actorPlacement,
         ctx.catalog,
-    )
-
-    if (!hoppedFigures) {
+    )) {
         return false
     }
+
+    const hoppedFigures = collectHoppedFiguresOnPath(
+        ctx.from,
+        ctx.to,
+        ctx.figuresByCoord,
+        ctx.actorPlacement,
+    )
 
     const conditionCtx = buildConditionContext(ctx, hoppedFigures)
 
@@ -498,6 +549,21 @@ export function orientAreaCells(
     direction: FigureMoveDirection,
 ): FigureEventAreaCell[] {
     return cells.map(cell => orientAreaCell(cell, direction))
+}
+
+/** Degrees to rotate an "up"-drawn arrow icon so it points in `direction` — used by the team-orient toggle icon. */
+export function resolveMoveDirectionAngleDegrees(direction?: FigureMoveDirection): number {
+    switch (direction) {
+        case 'right':
+            return 90
+        case 'down':
+            return 180
+        case 'left':
+            return -90
+        case 'up':
+        default:
+            return 0
+    }
 }
 
 export function moveDirectionGridTransform(direction: FigureMoveDirection): string {
@@ -596,44 +662,6 @@ export function isFigureMoveAllowed(
     }
 
     return false
-}
-
-export function collectHoppedFigures(
-    from: CellCoord,
-    to: CellCoord,
-    moveRules: FigureMoveRule[],
-    figuresByCoord: FiguresSlice['figuresByCoord'],
-    moveDirection: FigureMoveDirection = 'up',
-    catalog?: FigureCatalog,
-    actorPlacement?: FigurePlacement,
-): FigurePlacement[] {
-    const delta = getMoveDelta(from, to)
-
-    for (const rule of moveRules) {
-        const orientedRule = orientMoveRule(rule, moveDirection)
-        const k = matchMoveSteps(delta, orientedRule)
-
-        if (k === null || !orientedRule.jumpOver.enabled) {
-            continue
-        }
-
-        const hopped = satisfiesJumpOverMove(
-            from,
-            to,
-            orientedRule,
-            k,
-            orientedRule.jumpOver,
-            figuresByCoord,
-            actorPlacement,
-            catalog,
-        )
-
-        if (hopped) {
-            return hopped
-        }
-    }
-
-    return []
 }
 
 export function getLegalMoveDestinations(

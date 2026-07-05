@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-    collectHoppedFigures,
+    collectHoppedFiguresOnPath,
     collectIntermediateCells,
     collectMinUnitPathCells,
+    collectMinUnitPathCellsFromDelta,
     getMoveDelta,
     isFigureMoveAllowed,
     matchMoveRule,
@@ -270,31 +271,45 @@ describe('moveRules', () => {
         )).toBe(false)
     })
 
-    it('collectHoppedFigures returns jumped pieces for jumpOver variant', () => {
+    it('collectMinUnitPathCellsFromDelta uses gcd-normalized unit steps', () => {
+        expect(collectMinUnitPathCellsFromDelta({ i: 0, j: 0 }, { i: 2, j: 0 })).toEqual([{ i: 1, j: 0 }])
+        expect(collectMinUnitPathCellsFromDelta({ i: 0, j: 0 }, { i: 2, j: 2 })).toEqual([{ i: 1, j: 1 }])
+        expect(collectMinUnitPathCellsFromDelta({ i: 0, j: 0 }, { i: 2, j: 1 })).toEqual([])
+        expect(collectMinUnitPathCellsFromDelta({ i: 5, j: 2 }, { i: 3, j: 2 })).toEqual([{ i: 4, j: 2 }])
+    })
+
+    it('collectHoppedFiguresOnPath returns all stack figures on min-unit path', () => {
         const from = { i: 0, j: 0 }
         const to = { i: 0, j: 2 }
         const actor = createFigurePlacement('rook')
         const enemy = createFigurePlacement('enemy')
+        const stacked = createFigurePlacement('pawn')
         let figures = pushToStack(emptyFiguresSlice(), from, actor)
         figures = pushToStack(figures, { i: 0, j: 1 }, enemy)
+        figures = pushToStack(figures, { i: 0, j: 1 }, stacked)
 
-        const rule = createDefaultMoveRule(0, 1)
-        rule.empty.enabled = false
-        rule.capture.enabled = false
-        rule.jumpOver.enabled = true
-
-        const hopped = collectHoppedFigures(
+        const hopped = collectHoppedFiguresOnPath(
             from,
             to,
-            normalizeFigureMoveRules([rule]),
             figures.figuresByCoord,
-            'up',
-            teamCatalog,
             actor,
         )
 
-        expect(hopped).toHaveLength(1)
-        expect(hopped[0]?.instanceId).toBe(enemy.instanceId)
+        expect(hopped).toHaveLength(2)
+        expect(hopped.map(item => item.instanceId).sort()).toEqual(
+            [enemy.instanceId, stacked.instanceId].sort(),
+        )
+    })
+
+    it('collectHoppedFiguresOnPath excludes actor and works without move rules', () => {
+        const from = { i: 3, j: 1 }
+        const to = { i: 5, j: 2 }
+        const actor = createFigurePlacement('rook')
+        const blocker = createFigurePlacement('enemy')
+        let figures = pushToStack(emptyFiguresSlice(), from, actor)
+        figures = pushToStack(figures, { i: 4, j: 2 }, blocker)
+
+        expect(collectHoppedFiguresOnPath(from, to, figures.figuresByCoord, actor)).toEqual([])
     })
 
     it('isFigureMoveAllowed respects jumpOver variant', () => {
