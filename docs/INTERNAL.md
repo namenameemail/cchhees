@@ -78,6 +78,8 @@ src/
 applyFigureMove → steppedOnQueue → runFigureEvents → match → execute (actions/)
 ```
 
+Семантика `cause`, `matchMode`, subject условия vs действия — [figure-events-contract.md](figure-events-contract.md) (разделы «Время и причина хода», «Subject: условие vs действие», «Семантика matchMode»).
+
 Move Debug Workbench в DEV воспроизводит pipeline и сравнивает expected/actual board.
 
 ## Tooling
@@ -88,6 +90,10 @@ Move Debug Workbench в DEV воспроизводит pipeline и сравни�
 
 ## Зависимости
 
-Локальные пакеты: `bbuutoonnss`, `vite-dev-profiler` (`file:../…`).
+`bbuutoonnss` ставится с GitHub по тегу (`github:namenameemail/bbuutoonnss#v1.2.2`). Стили: `bbuutoonnss/style.css`.
+
+`vite-dev-profiler` ставится с npm (`^0.1.1`). Плагин сохранения — `profilingSavePlugin()` в `vite.config.ts`.
+
+Для правок библиотек рядом с редактором: `.env.development.local` с `BBUUTOONNSS_SRC=../bbuutoonnss` и `PROFILER_SRC=../vite-dev-profiler` — тогда Vite в dev берёт исходники, сборка и typecheck остаются на установленных пакетах.
 
 Redux удалён из зависимостей — не использовался.

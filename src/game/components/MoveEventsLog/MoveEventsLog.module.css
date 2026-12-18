@@ -1,0 +1,81 @@
+.root {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    flex: 1;
+    min-height: 0;
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.title {
+    font-size: 12px;
+    font-weight: 600;
+    margin: 0;
+    flex: 1 1 auto;
+}
+
+.saveButton {
+    padding: 2px 8px;
+    font-size: 11px;
+    border: 1px solid #666;
+    border-radius: 3px;
+    background: #fff;
+    cursor: pointer;
+}
+
+.saveButton:hover:not(:disabled) {
+    background: #eee;
+}
+
+.saveButton:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.saveStatus {
+    font-size: 10px;
+    color: #604;
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    border: 1px solid #bbb;
+    border-radius: 3px;
+    background: #fafafa;
+    padding: 6px;
+    font-family: ui-monospace, monospace;
+    font-size: 10px;
+    line-height: 1.35;
+}
+
+.entry {
+    margin: 0 0 3px;
+    word-break: break-word;
+}
+
+.entryNested {
+    color: #555;
+}
+
+.moveSeq {
+    font-weight: 600;
+}
+
+.figure {
+    font-size: 14px;
+    line-height: 1;
+    vertical-align: -2px;
+    cursor: default;
+}

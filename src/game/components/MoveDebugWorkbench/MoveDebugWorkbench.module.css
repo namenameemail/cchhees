@@ -105,10 +105,45 @@
     min-height: 0;
 }
 
+.logHeader {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
 .logTitle {
     font-size: 12px;
     font-weight: 600;
     margin: 0;
+    flex: 1 1 auto;
+}
+
+.logSaveButton {
+    padding: 2px 8px;
+    font-size: 11px;
+    border: 1px solid #666;
+    border-radius: 3px;
+    background: #fff;
+    cursor: pointer;
+}
+
+.logSaveButton:hover:not(:disabled) {
+    background: #eee;
+}
+
+.logSaveButton:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.logSaveStatus {
+    font-size: 10px;
+    color: #604;
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 .logScroll {

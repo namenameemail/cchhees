@@ -7,7 +7,7 @@ import { ComponentsCatalogPage } from './showcase/ComponentsCatalogPage'
 import { isShowcaseRoute } from './showcase/route'
 import { profiler } from './profiler'
 import './index.css'
-import 'bbuutoonnss/dist/bbuutoonnss.css'
+import 'bbuutoonnss/style.css'
 import { projectsBootstrapLog } from './projects/projectsBootstrapLog'
 
 console.log('[cchhees] main.tsx — загрузка приложения')

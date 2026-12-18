@@ -62,7 +62,7 @@
 | `steppedOnBy` | на фигуру наступили | `cause`, `stackPosition`, `stackIndex`, stepped-on target |
 | `leaveBoard` | выход с доски | — |
 
-`onMove` с `cause: 'displacement'` срабатывает для **каждой** фигуры, смещённой действием `displaceFigure` (в т.ч. рекурсивно — смещение может само попасть в зону другого/того же правила и вызвать следующее смещение). Это единственный обработчик для сценария «фигуру сместили» — отдельного типа события для этого не заведено.
+`onMove` с `cause: 'displacement'` срабатывает для **каждой** фигуры, смещённой действием `displaceFigure` (в т.ч. рекурсивно — смещение может само попасть в зону другого/того же правила и вызвать следующее смещение). Это единственный обработчик для сценария «фигуру сместили» — отдельного типа события для этого не заведено. Фильтр `params.cause` на правиле — см. [Время и причина хода](#время-и-причина-хода).
 
 ---
 
@@ -71,6 +71,125 @@
 Условия задаются на вариантах [`FigureMoveVariant`](../src/game/types/figures.ts): `empty`, `capture`, `jumpOver`.
 
 Оценка: [`evaluateMoveVariantConditions`](../src/game/moveRules/evaluateMoveConditions.ts) → общий движок условий.
+
+---
+
+## Время и причина хода
+
+Тип `StepCause`: `'any' | 'manual' | 'displacement'`. В runtime ход описывается полем `stepCause` (контекст `onMove`) или `cause` (событие `steppedOnBy`).
+
+### Тики, волны и транзакция
+
+| Термин | Описание |
+|--------|----------|
+| **Тик** | Один вызов `runFigureEvents` с одним `actorPlacement` (`from`/`to` этого actor) |
+| **Волна действия** | Одно применение действия по нескольким instances (например `displaceFigure` в одном `reduce`) |
+| **Транзакция** | Ручной ход игрока + обработка очереди (`displaced`, `steppedOn`, …) до опустошения |
+
+Условия оцениваются **на каждом тике** до выполнения действий этого тика. Волна `displaceFigure` по N фигурам **не** даёт один тик с N actors — после волны в очередь попадают N отдельных `displaced`, каждый порождает свой `onMove(displacement)`.
+
+Pipeline одного тика (`runFigureEvents`):
+
+1. Фильтр `rule.params.cause` (`evaluateOnMoveRule` / `evaluateSteppedOnRule`)
+2. Оценка `conditions` (subject условия)
+3. `applyGameActions` (subject действия)
+4. Пополнение очереди → следующие тики
+
+### Фильтр `params.cause` на правиле
+
+Поле на **типе правила** (`onMove` / `steppedOnBy`), не на отдельном условии. Реализация: `matchesStepCause` в `evaluate.ts`.
+
+| Значение в правиле | Default | Срабатывает когда `stepCause` / `event.cause` |
+|--------------------|---------|-----------------------------------------------|
+| `any` | да (миграция) | `manual` **или** `displacement` |
+| `manual` | — | только ручной ход игрока |
+| `displacement` | — | только смещение из движка событий |
+
+Логика: `resolvedCause === 'any' || resolvedCause === resolvedStepCause` (если в правиле `cause` не задан — считается `any`; если в runtime `stepCause` не задан — считается `manual`).
+
+### Откуда берётся runtime `stepCause` / `cause`
+
+| Событие | Значение | Источник |
+|---------|----------|----------|
+| `onMove` после хода игрока | `manual` | `applyFigureMove` → `runFigureEvents` |
+| `onMove` после `displaceFigure` | `displacement` | `processDisplacedEvent` из очереди `kind: displaced` |
+| `steppedOnBy` после захвата/наступания игроком | `manual` | очередь в `applyFigureMove` при `targetAtTo` |
+| `steppedOnBy` при приземлении displace на занятую клетку | `displacement` | `enqueueSteppedOnForOccupiedLanding` |
+| `steppedOnBy` при `spawnFigure` на занятую клетку | `displacement` | `processPlaceItem` |
+
+### Практические оговорки
+
+- Правило `onMove` с `cause: 'any'` срабатывает и на ручной ход ладьи, и на каждый каскадный `onMove(displacement)` короля/ладьи после `displaceFigure`.
+- Правило `cause: 'manual'` **не** сработает на смещениях из `displaceFigure`; для реакции на смещение — `cause: 'displacement'` или `'any'`.
+- Сценарий «фигуру сместили» — `onMove` + `cause: 'displacement'` (см. также абзац про `$moved` в глоссарии `movePhase`).
+
+---
+
+## Subject: условие vs действие
+
+Оба используют одну структуру `FigureEventConditionSubject` (`entries`, `matchMode`, опционально `nearby` на действии), но резолвятся в разных фазах пайплайна.
+
+| | **Subject условия** | **Subject действия** |
+|---|---------------------|----------------------|
+| **Когда** | До действий: `evaluateOnMoveRule` / `evaluateSteppedOnRule` | При `applyGameAction` → `resolveActionSubjects` |
+| **Зачем** | К каким instances применяется предикат условия | К кому применяется эффект (displace, setState, …) |
+| **Резолв** | `resolveSubjectInstances(condition.subject, ctx)` | то же + `satisfiesMatchMode` + опционально `nearby` |
+| **Default entries** | пустой → canonicalize `$moved` | владелец правила (`onMove`) или `$steppedOn` (`steppedOnBy`) — `resolveActionSubject` |
+| **Порядок entries** | порядок instances (dedup по `instanceId`) | тот же; важен для `displaceFigure` по нескольким целям |
+| **`nearby`** | не используется | фигуры в стеках клеток вокруг каждого якоря |
+| **`matchMode`** | см. [Семантика matchMode](#семантика-matchmode) (матрица A) | см. матрица C (gate перед действием) |
+
+### Типичная путаница
+
+Пример: правило `onMove` с условием `movedBy` + subject `[ChessRookWhite, ChessKingWhite, ChessKnightWhite]` + `matchMode: all` (`&`) и действием `displaceFigure` с тем же subject и `&`.
+
+- **Условие:** `movedBy` проверяет только **текущего actor** тика: входит ли он в union(subject) и совпала ли его Δ. `subject.matchMode: all` **не** означает «все трое сдвинулись» (см. [ограничения](#известные-ограничения-текущий-runtime)). При ходе только ладьи условие может пройти, если ладья в subject и Δ совпала.
+- **Действие:** `matchMode: all` означает «**каждый** entry subject резолвится на доске в момент действия»; затем `displaceFigure` применяется ко всем instances (порядок entries). Это «все якоря найдены», а не «все уже ходили с этой Δ».
+
+---
+
+## Семантика matchMode
+
+В UI: `or` = `any`, `&` = `all`. Default — `any`.
+
+В одном условии могут быть **два независимых** поля `matchMode`:
+
+- **`subject.matchMode`** — квантор по instances, полученным из subject условия
+- **`params.matchMode`** — квантор по операнду внутри условия (`params.figures` в `hasFigureInArea` / `hoppedOverFigures`)
+
+### A. `subject.matchMode` (на условии)
+
+| Тип условия | `any` | `all` | Примечание |
+|-------------|-------|-------|------------|
+| `inBoardArea` | хотя бы один subject-instance в области (`movePhase`) | каждый subject-instance в области | `evaluateQuantified` по instances |
+| `inFigureArea` | то же для `before`/`after` | то же | для `entered`/`left` — отдельные match-контексты per anchor |
+| `isFigure` / `isNotFigure` | хотя бы один instance матчит `params.figures` | каждый instance матчит | для `isNotFigure` квантор инвертирован |
+| `hasFigureInArea` | хотя бы один instance: в его области выполнено условие по фигурам | каждый instance: условие выполнено | **не путать** с `params.matchMode` (матрица B) |
+| `movedBy` | — | — | **`subject.matchMode` игнорируется**; actor ∈ union(subject) и Δ совпала |
+| `hoppedOverFigures` | actor ∈ subject; далее `params.matchMode` | то же | `subject.matchMode` не используется |
+| `exitedBoard` | — | — | subject в runtime пока не проверяется |
+
+### B. `params.matchMode` (операнд условия)
+
+| Тип | `any` | `all` |
+|-----|-------|-------|
+| `hoppedOverFigures` | хотя бы одна фигура из `hoppedFigures` матчит `params.figures` | каждая перепрыгнутая матчит фильтр |
+| `hasFigureInArea` | хотя бы один entry из `params.figures` представлен в области субъекта | каждый entry из `params.figures` представлен в области |
+
+### C. `subject.matchMode` (на действии)
+
+Gate в `satisfiesMatchMode` перед применением эффекта:
+
+| | `any` | `all` |
+|---|-------|-------|
+| Перед действием | `resolveSubjectInstances(subject).length > 0` | **каждый** `entry` отдельно резолвится (`entries: [entry]`) |
+| После gate | все instances (порядок entries) получают действие | то же |
+| **Не означает** | «все уже сходили с этой Δ» | «все якоря существуют на доске в момент действия» |
+
+### Известные ограничения (текущий runtime)
+
+- `movedBy` + `subject.matchMode: all` — UI показывает `&`, но семантика «все entries сдвинулись на Δ» **не реализована**; менять поведение — отдельная задача на код.
+- Batch-displace (N instances в одном `reduce`) ≠ один `onMove` с N actors; условия с `movedBy` оцениваются per tick с одним actor.
 
 ---
 
@@ -129,6 +248,8 @@
 - **`movedBy`**, **`hoppedOverFigures`**: subject применяется к **ходящей** фигуре (`actorPlacement`); сдвиг или список перепрыгнутых проверяются только если hopper/mover входит в subject.
 - **`exitedBoard`**: subject в runtime пока не проверяется (placeholder для правил `leaveBoard`).
 
+Подробнее: различие subject условия и действия, `matchMode` — см. [Subject: условие vs действие](#subject-условие-vs-действие) и [Семантика matchMode](#семантика-matchmode).
+
 #### Семантика `hoppedFigures`
 
 Список `hoppedFigures` в контексте `onMove` заполняется **единым правилом**, независимо от варианта `jumpOver` в move rules:
@@ -146,8 +267,7 @@
 - Область (`cells`) — смещения относительно позиции субъекта, взятой в фазе `movePhase` (для сф — честно `from`/`to` в зависимости от фазы; ранее было расхождение — субъект сф всегда неявно брал позицию до хода независимо от намерения, теперь это явно управляется `movePhase`).
 - При `orientToTeamDirection: true` — каноническая система + поворот по команде субъекта (см. выше).
 - На каждой клетке области (в выбранной фазе) проверяется **весь стек**; субъект (свой `instanceId`) не учитывается.
-- `matchMode: any` — хотя бы одна фигура в области подходит под фильтр.
-- `matchMode: all` — каждый entry фильтра Ф2[] должен быть представлен среди фигур в области.
+- **`params.matchMode`** (не `subject.matchMode`): `any` — хотя бы один entry из `params.figures` представлен в области; `all` — каждый entry из `params.figures` представлен. См. [матрицу B](#b-paramsmatchmode-операнд-условия).
 - Субъект может быть нф (`$steppedOn`) — например, чтобы проверить «есть ли в моей клетке после хода фигура заданного типа» (частично покрывает бывший сценарий `steppedOnByFigure`, см. миграцию ниже).
 
 #### Миграция удалённых типов
@@ -176,7 +296,7 @@
 Поля `subject`:
 
 - `entries` — якоря (сф, нф, перепрыг, ф)
-- `matchMode` — `any` / `all` для якорей
+- `matchMode` — `any` / `all` для якорей; см. [матрицу C](#c-subjectmatchmode-на-действии)
 - `nearby` — `{ enabled, cells, orientToTeamDirection? }` (опционально): при `enabled` действие применяется ко **всем фигурам в стеках** клеток области вокруг каждого якоря
 
 | id | Подпись | Субъект | Операнды |

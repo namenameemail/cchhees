@@ -1,6 +1,7 @@
 import React, {
     FC,
     useCallback,
+    useEffect,
     useMemo,
     useRef,
     useState,
@@ -31,13 +32,22 @@ import { FigureSVG } from '../FigureSVG'
 import { resolveFigureFilterPreviewSize } from '../../figureCellFit'
 import selectStyles from './FigureStateSelect.module.css'
 import styles from './FigureFilterArrayField.module.css'
+import tileStyles from './PreviewTileSelect.module.css'
+import {
+    PreviewTileButton,
+    PreviewTileGrid,
+    PreviewTileTriggerMulti,
+    PreviewTileTriggerTile,
+} from './PreviewTileSelectParts'
+import { PreviewTileSelectShell } from './PreviewTileSelectShell'
+import {
+    PREVIEW_TILE_SELECT_COLUMNS,
+    computePreviewTilePanelWidth,
+} from './previewTileSelectConstants'
 import { HoppedOverSubjectIcon, MovedSubjectIcon, NearbySubjectIcon, SteppedOnSubjectIcon } from './SubjectRoleIcons'
-import { FiguresPanelPortal } from './FiguresPanelPortal'
+import { isRelatedTargetInside } from './useHoverPanel'
 import { StatesPanelPortal } from './StatesPanelPortal'
-
-const FIGURES_PER_ROW = 5
-const FIGURES_PANEL_SCROLL_PADDING = 0
-const FIGURES_GRID_GAP = 0
+import { useTriggerEntryReorder } from './useTriggerEntryReorder'
 
 export type ConditionSubjectRole = 'moved' | 'steppedOn' | 'hoppedOver'
 
@@ -51,17 +61,6 @@ export interface ConditionSubjectFieldProps {
     onNearbyToggle?: () => void
     matchMode?: 'any' | 'all'
     onMatchModeChange?: (mode: 'any' | 'all') => void
-}
-
-function isRelatedTargetInside(
-    related: EventTarget | null,
-    ...containers: Array<HTMLElement | null | undefined>
-): boolean {
-    if (!related || !(related instanceof Node)) {
-        return false
-    }
-
-    return containers.some(container => container?.contains(related))
 }
 
 function resolveEntryStateIndex(
@@ -130,14 +129,11 @@ export const ConditionSubjectField: FC<ParameterInputComponentProps> = ({
     const hasSteppedOnRole = entries.some(entry => entry.figureId === FIGURE_SUBJECT_STEPPED_ON)
     const hasHoppedOverRole = entries.some(entry => entry.figureId === FIGURE_SUBJECT_HOPPED_OVER)
 
-    const [rootHovered, setRootHovered] = useState(false)
-    const [figuresPanelHovered, setFiguresPanelHovered] = useState(false)
     const [statesFigureId, setStatesFigureId] = useState<FigureId | null>(null)
     const [statesPanelHovered, setStatesPanelHovered] = useState(false)
 
-    const rootRef = useRef<HTMLDivElement>(null)
-    const figuresPanelRef = useRef<HTMLDivElement>(null)
     const figuresScrollRef = useRef<HTMLDivElement>(null)
+    const triggerEntriesRef = useRef<HTMLDivElement>(null)
     const statesPanelRef = useRef<HTMLDivElement>(null)
     const statesTileRef = useRef<HTMLDivElement | null>(null)
 
@@ -146,16 +142,10 @@ export const ConditionSubjectField: FC<ParameterInputComponentProps> = ({
         [cellXDistance, cellYDistance],
     )
 
-    const figuresPanelWidth = useMemo(
-        () => (
-            FIGURES_PER_ROW * previewSize
-            + (FIGURES_PER_ROW - 1) * FIGURES_GRID_GAP
-            + FIGURES_PANEL_SCROLL_PADDING
-        ),
+    const panelWidth = useMemo(
+        () => computePreviewTilePanelWidth(previewSize, PREVIEW_TILE_SELECT_COLUMNS),
         [previewSize],
     )
-
-    const isFiguresOpen = rootHovered || figuresPanelHovered
 
     const statesEntry = useMemo(
         () => (statesFigureId
@@ -184,15 +174,26 @@ export const ConditionSubjectField: FC<ParameterInputComponentProps> = ({
         statesTileRef.current = null
     }, [])
 
-    const closeFiguresPanel = useCallback(() => {
-        setRootHovered(false)
-        setFiguresPanelHovered(false)
-        closeStatesPanel()
-    }, [closeStatesPanel])
-
     const commitEntries = useCallback((next: FigureEventFigureFilter[]) => {
         onChange(name, canonicalizeConditionSubjectEntries(next))
     }, [name, onChange])
+
+    const handleMatchModeToggle = useCallback((event: MouseEvent) => {
+        if (!onMatchModeChange) {
+            return
+        }
+
+        event.preventDefault()
+        event.stopPropagation()
+        onMatchModeChange(matchMode === 'all' ? 'any' : 'all')
+    }, [matchMode, onMatchModeChange])
+
+    const { getTileProps } = useTriggerEntryReorder({
+        entries,
+        enabled: entries.length >= 2,
+        containerRef: triggerEntriesRef,
+        onReorder: commitEntries,
+    })
 
     const handleSelectAll = useCallback((event: MouseEvent) => {
         event.preventDefault()
@@ -235,7 +236,7 @@ export const ConditionSubjectField: FC<ParameterInputComponentProps> = ({
         commitEntries(removeFigureFromSubjectEntries(entries, figureId))
     }, [commitEntries, entries])
 
-    React.useEffect(() => {
+    useEffect(() => {
         if (!statesFigureId) {
             return
         }
@@ -243,59 +244,9 @@ export const ConditionSubjectField: FC<ParameterInputComponentProps> = ({
         statesPanelRef.current?.focus({ preventScroll: true })
     }, [statesFigureId])
 
-    const handleRootMouseEnter = useCallback(() => {
-        setRootHovered(true)
-    }, [])
-
-    const handleRootMouseLeave = useCallback((event: MouseEvent<HTMLDivElement>) => {
-        if (isRelatedTargetInside(
-            event.relatedTarget,
-            rootRef.current,
-            figuresPanelRef.current,
-            statesPanelRef.current,
-        )) {
-            return
-        }
-
-        closeFiguresPanel()
-    }, [closeFiguresPanel])
-
-    const handleFiguresPanelMouseEnter = useCallback(() => {
-        setFiguresPanelHovered(true)
-    }, [])
-
-    const handleFiguresPanelMouseLeave = useCallback((event: MouseEvent<HTMLDivElement>) => {
-        if (isRelatedTargetInside(
-            event.relatedTarget,
-            rootRef.current,
-            figuresPanelRef.current,
-            statesPanelRef.current,
-            statesTileRef.current,
-        )) {
-            return
-        }
-
-        closeFiguresPanel()
-    }, [closeFiguresPanel])
-
-    const handleFiguresPanelBlur = useCallback((event: FocusEvent<HTMLDivElement>) => {
-        if (isRelatedTargetInside(
-            event.relatedTarget,
-            rootRef.current,
-            figuresPanelRef.current,
-            statesPanelRef.current,
-            statesTileRef.current,
-        )) {
-            return
-        }
-
-        closeFiguresPanel()
-    }, [closeFiguresPanel])
-
     const handleStatesPanelBlur = useCallback((event: FocusEvent<HTMLDivElement>) => {
         if (isRelatedTargetInside(
             event.relatedTarget,
-            figuresPanelRef.current,
             statesPanelRef.current,
             statesTileRef.current,
         )) {
@@ -308,7 +259,6 @@ export const ConditionSubjectField: FC<ParameterInputComponentProps> = ({
     const handleUnselectedFigureClick = useCallback((
         event: MouseEvent<HTMLDivElement>,
         id: FigureId,
-        stateCount: number,
     ) => {
         event.preventDefault()
         event.stopPropagation()
@@ -354,7 +304,6 @@ export const ConditionSubjectField: FC<ParameterInputComponentProps> = ({
         if (isRelatedTargetInside(
             event.relatedTarget,
             statesTileRef.current,
-            figuresPanelRef.current,
         )) {
             return
         }
@@ -382,59 +331,85 @@ export const ConditionSubjectField: FC<ParameterInputComponentProps> = ({
         closeStatesPanel()
     }, [closeStatesPanel, handleRemoveFigureStates])
 
-    const triggerTitle = title
-
     const renderTriggerTile = (entry: FigureEventFigureFilter, index: number) => {
+        const reorderProps = getTileProps(index)
+        const tileClassName = cn(
+            itemClassName,
+            reorderProps && tileStyles.triggerTileDraggable,
+            reorderProps?.isDragging && tileStyles.triggerTileDragging,
+            reorderProps?.isDropTarget && tileStyles.triggerTileDropTarget,
+        )
+
         if (entry.figureId === FIGURE_SUBJECT_MOVED) {
             return (
-                <div
+                <PreviewTileTriggerTile
                     key={`moved-${index}`}
-                    className={cn(selectStyles.previewTile, styles.triggerTile, itemClassName)}
-                    style={{ width: previewSize, height: previewSize }}
+                    size={previewSize}
+                    className={tileClassName}
                     title="наступающая"
+                    data-entry-index={index}
+                    onPointerDown={reorderProps?.onPointerDown}
+                    onPointerMove={reorderProps?.onPointerMove}
+                    onPointerUp={reorderProps?.onPointerUp}
+                    onPointerCancel={reorderProps?.onPointerCancel}
                 >
                     <MovedSubjectIcon size={previewSize * 0.75} />
-                </div>
+                </PreviewTileTriggerTile>
             )
         }
 
         if (entry.figureId === FIGURE_SUBJECT_STEPPED_ON) {
             return (
-                <div
+                <PreviewTileTriggerTile
                     key={`stepped-${index}`}
-                    className={cn(selectStyles.previewTile, styles.triggerTile, itemClassName)}
-                    style={{ width: previewSize, height: previewSize }}
+                    size={previewSize}
+                    className={tileClassName}
                     title="наступаемая"
+                    data-entry-index={index}
+                    onPointerDown={reorderProps?.onPointerDown}
+                    onPointerMove={reorderProps?.onPointerMove}
+                    onPointerUp={reorderProps?.onPointerUp}
+                    onPointerCancel={reorderProps?.onPointerCancel}
                 >
                     <SteppedOnSubjectIcon size={previewSize * 0.75} />
-                </div>
+                </PreviewTileTriggerTile>
             )
         }
 
         if (entry.figureId === FIGURE_SUBJECT_HOPPED_OVER) {
             return (
-                <div
+                <PreviewTileTriggerTile
                     key={`hopped-${index}`}
-                    className={cn(selectStyles.previewTile, styles.triggerTile, itemClassName)}
-                    style={{ width: previewSize, height: previewSize }}
+                    size={previewSize}
+                    className={tileClassName}
                     title="перепрыгнутая"
+                    data-entry-index={index}
+                    onPointerDown={reorderProps?.onPointerDown}
+                    onPointerMove={reorderProps?.onPointerMove}
+                    onPointerUp={reorderProps?.onPointerUp}
+                    onPointerCancel={reorderProps?.onPointerCancel}
                 >
                     <HoppedOverSubjectIcon size={previewSize * 0.75} />
-                </div>
+                </PreviewTileTriggerTile>
             )
         }
 
         if (isFigureFilterAny(entry.figureId)) {
             return (
-                <div
+                <PreviewTileTriggerTile
                     key={`all-${index}`}
-                    className={cn(selectStyles.previewTile, styles.triggerTile, itemClassName)}
-                    style={{ width: previewSize, height: previewSize }}
+                    size={previewSize}
+                    className={tileClassName}
                     title="любая — снять"
+                    data-entry-index={index}
                     onClick={handleSelectAll}
+                    onPointerDown={reorderProps?.onPointerDown}
+                    onPointerMove={reorderProps?.onPointerMove}
+                    onPointerUp={reorderProps?.onPointerUp}
+                    onPointerCancel={reorderProps?.onPointerCancel}
                 >
                     <span className={selectStyles.filterPlaceholder}>all</span>
-                </div>
+                </PreviewTileTriggerTile>
             )
         }
 
@@ -447,11 +422,16 @@ export const ConditionSubjectField: FC<ParameterInputComponentProps> = ({
         const stateIndex = resolveEntryStateIndex(entry, catalogEntry.states.length)
 
         return (
-            <div
+            <PreviewTileTriggerTile
                 key={`${getFigureFilterEntryKey(entry)}-${index}`}
-                className={cn(selectStyles.previewTile, styles.triggerTile, itemClassName)}
-                style={{ width: previewSize, height: previewSize }}
+                size={previewSize}
+                className={tileClassName}
                 title={`${catalogEntry.id}${catalogEntry.states.length > 1 ? ` #${stateIndex}` : ''}`}
+                data-entry-index={index}
+                onPointerDown={reorderProps?.onPointerDown}
+                onPointerMove={reorderProps?.onPointerMove}
+                onPointerUp={reorderProps?.onPointerUp}
+                onPointerCancel={reorderProps?.onPointerCancel}
             >
                 <FigureSVG
                     figureId={catalogEntry.id}
@@ -459,166 +439,128 @@ export const ConditionSubjectField: FC<ParameterInputComponentProps> = ({
                     width={previewSize}
                     height={previewSize}
                 />
-            </div>
+            </PreviewTileTriggerTile>
         )
     }
 
     return (
-        <div
-            ref={rootRef}
+        <PreviewTileSelectShell
+            panelWidth={panelWidth}
+            layoutDeps={[figureCatalog.length, previewSize, statesFigureId]}
             className={cn(styles.root, className)}
-            onMouseEnter={handleRootMouseEnter}
-            onMouseLeave={handleRootMouseLeave}
-        >
-            <div
-                className={cn(
-                    styles.trigger,
-                    !isFiguresOpen && styles.triggerActive,
-                )}
-                title={triggerTitle}
-            >
-                {entries.map((entry, index) => renderTriggerTile(entry, index))}
-                {nearbyEnabled && (
-                    <div
-                        className={cn(selectStyles.previewTile, styles.triggerTile, itemClassName)}
-                        style={{ width: previewSize, height: previewSize }}
-                        title="фигуры рядом"
-                    >
-                        <NearbySubjectIcon size={previewSize * 0.75} />
+            extraRefs={[statesPanelRef, statesTileRef]}
+            onClose={closeStatesPanel}
+            renderTrigger={isOpen => (
+                <PreviewTileTriggerMulti isOpen={isOpen} title={title}>
+                    <div ref={triggerEntriesRef} className={tileStyles.triggerEntriesRow}>
+                        {entries.map((entry, index) => renderTriggerTile(entry, index))}
                     </div>
-                )}
-                {onMatchModeChange && entries.length > 1 && (
-                    <div
-                        className={cn(selectStyles.previewTile, styles.triggerTile, itemClassName)}
-                        style={{ width: previewSize, height: previewSize }}
-                        title={matchMode === 'all' ? 'все совпадают' : 'любой совпадает'}
+                    {nearbyEnabled && (
+                        <PreviewTileTriggerTile
+                            size={previewSize}
+                            className={itemClassName}
+                            title="фигуры рядом"
+                        >
+                            <NearbySubjectIcon size={previewSize * 0.75} />
+                        </PreviewTileTriggerTile>
+                    )}
+                    {onMatchModeChange && entries.length > 1 && (
+                        <PreviewTileTriggerTile
+                            size={previewSize}
+                            className={itemClassName}
+                            title={matchMode === 'all'
+                                ? 'все совпадают (нажми для ИЛИ)'
+                                : 'любой совпадает (нажми для И)'}
+                            onClick={handleMatchModeToggle}
+                        >
+                            <span className={selectStyles.filterPlaceholder}>
+                                {matchMode === 'all' ? '&' : 'or'}
+                            </span>
+                        </PreviewTileTriggerTile>
+                    )}
+                </PreviewTileTriggerMulti>
+            )}
+            renderPanel={() => (
+                <>
+                    <PreviewTileGrid
+                        size={previewSize}
+                        columns={PREVIEW_TILE_SELECT_COLUMNS}
+                        gridRef={figuresScrollRef}
                     >
-                        <span className={selectStyles.filterPlaceholder}>
-                            {matchMode === 'all' ? '&' : 'or'}
-                        </span>
-                    </div>
-                )}
-            </div>
-
-            {isFiguresOpen && (
-                <FiguresPanelPortal
-                    anchorRef={rootRef}
-                    panelRef={figuresPanelRef}
-                    isOpen={isFiguresOpen}
-                    width={figuresPanelWidth}
-                    layoutDeps={[figureCatalog.length, previewSize, statesFigureId]}
-                    onMouseEnter={handleFiguresPanelMouseEnter}
-                    onMouseLeave={handleFiguresPanelMouseLeave}
-                    onBlur={handleFiguresPanelBlur}
-                >
-                    <div
-                        ref={figuresScrollRef}
-                        className={selectStyles.figuresPanelScroll}
-                        style={{ gridTemplateColumns: `repeat(${FIGURES_PER_ROW}, ${previewSize}px)` }}
-                    >
-                        <div
-                            className={cn(
-                                selectStyles.previewTile,
-                                selectStyles.figureTile,
-                                hasMovedRole && styles.figureTileSelected,
-                            )}
-                            style={{ width: previewSize, height: previewSize, display: showMovedRole ? undefined : 'none' }}
+                        <PreviewTileButton
+                            size={previewSize}
                             title="наступающая"
-                            onClick={(event) => handleToggleRole(event, FIGURE_SUBJECT_MOVED)}
+                            selected={hasMovedRole}
+                            style={{ display: showMovedRole ? undefined : 'none' }}
+                            onClick={event => handleToggleRole(event, FIGURE_SUBJECT_MOVED)}
                         >
                             <MovedSubjectIcon size={previewSize * 0.75} />
-                        </div>
+                        </PreviewTileButton>
 
-                        <div
-                            className={cn(
-                                selectStyles.previewTile,
-                                selectStyles.figureTile,
-                                hasSteppedOnRole && styles.figureTileSelected,
-                            )}
-                            style={{ width: previewSize, height: previewSize, display: showSteppedOnRole ? undefined : 'none' }}
+                        <PreviewTileButton
+                            size={previewSize}
                             title="наступаемая"
-                            onClick={(event) => handleToggleRole(event, FIGURE_SUBJECT_STEPPED_ON)}
+                            selected={hasSteppedOnRole}
+                            style={{ display: showSteppedOnRole ? undefined : 'none' }}
+                            onClick={event => handleToggleRole(event, FIGURE_SUBJECT_STEPPED_ON)}
                         >
                             <SteppedOnSubjectIcon size={previewSize * 0.75} />
-                        </div>
+                        </PreviewTileButton>
 
-                        <div
-                            className={cn(
-                                selectStyles.previewTile,
-                                selectStyles.figureTile,
-                                hasHoppedOverRole && styles.figureTileSelected,
-                            )}
-                            style={{ width: previewSize, height: previewSize, display: showHoppedOverRole ? undefined : 'none' }}
+                        <PreviewTileButton
+                            size={previewSize}
                             title="перепрыгнутая"
-                            onClick={(event) => handleToggleRole(event, FIGURE_SUBJECT_HOPPED_OVER)}
+                            selected={hasHoppedOverRole}
+                            style={{ display: showHoppedOverRole ? undefined : 'none' }}
+                            onClick={event => handleToggleRole(event, FIGURE_SUBJECT_HOPPED_OVER)}
                         >
                             <HoppedOverSubjectIcon size={previewSize * 0.75} />
-                        </div>
+                        </PreviewTileButton>
 
                         {showNearbyToggle && (
-                            <div
-                                className={cn(
-                                    selectStyles.previewTile,
-                                    selectStyles.figureTile,
-                                    nearbyEnabled && styles.figureTileSelected,
-                                )}
-                                style={{ width: previewSize, height: previewSize }}
+                            <PreviewTileButton
+                                size={previewSize}
                                 title="фигуры рядом"
-                                onClick={(event) => {
+                                selected={nearbyEnabled}
+                                onClick={event => {
                                     event.preventDefault()
                                     event.stopPropagation()
                                     onNearbyToggle?.()
                                 }}
                             >
                                 <NearbySubjectIcon size={previewSize * 0.75} />
-                            </div>
+                            </PreviewTileButton>
                         )}
 
-                        <div
-                            className={cn(
-                                selectStyles.previewTile,
-                                selectStyles.figureTile,
-                                isAllMode && selectStyles.previewTileActive,
-                            )}
-                            style={{ width: previewSize, height: previewSize }}
+                        <PreviewTileButton
+                            size={previewSize}
                             title="любая"
+                            active={isAllMode}
                             onClick={handleSelectAll}
                         >
                             <span className={selectStyles.filterPlaceholder}>all</span>
-                        </div>
+                        </PreviewTileButton>
 
-                        <div
-                            className={cn(
-                                selectStyles.previewTile,
-                                selectStyles.figureTile,
-                                !isAllMode && !hasConcreteFigures && selectStyles.previewTileActive,
-                            )}
-                            style={{ width: previewSize, height: previewSize }}
+                        <PreviewTileButton
+                            size={previewSize}
                             title="не задано"
+                            active={!isAllMode && !hasConcreteFigures}
                             onClick={handleClearFigures}
                         >
                             <span className={selectStyles.filterPlaceholder}>?</span>
-                        </div>
+                        </PreviewTileButton>
 
                         {onMatchModeChange && entries.length > 1 && (
-                            <div
-                                className={cn(
-                                    selectStyles.previewTile,
-                                    selectStyles.figureTile,
-                                    matchMode === 'all' && selectStyles.previewTileActive,
-                                )}
-                                style={{ width: previewSize, height: previewSize }}
+                            <PreviewTileButton
+                                size={previewSize}
                                 title={matchMode === 'all' ? 'все совпадают (нажми для ИЛИ)' : 'любой совпадает (нажми для И)'}
-                                onClick={(e) => {
-                                    e.stopPropagation()
-                                    e.preventDefault()
-                                    onMatchModeChange(matchMode === 'all' ? 'any' : 'all')
-                                }}
+                                active={matchMode === 'all'}
+                                onClick={handleMatchModeToggle}
                             >
                                 <span className={selectStyles.filterPlaceholder}>
                                     {matchMode === 'all' ? '&' : 'or'}
                                 </span>
-                            </div>
+                            </PreviewTileButton>
                         )}
 
                         {figureCatalog.map(entry => {
@@ -634,29 +576,27 @@ export const ConditionSubjectField: FC<ParameterInputComponentProps> = ({
                                 : 0
 
                             return (
-                                <div
+                                <PreviewTileButton
                                     key={entry.id}
+                                    size={previewSize}
+                                    title={isSelected ? `${entry.id} — убрать все состояния` : entry.id}
+                                    selected={isSelected}
                                     className={cn(
-                                        selectStyles.previewTile,
-                                        selectStyles.figureTile,
-                                        isSelected && styles.figureTileSelected,
                                         isStatesOpen && stateCount > 1 && selectStyles.figureTileStatesOpen,
                                     )}
-                                    style={{ width: previewSize, height: previewSize }}
-                                    title={isSelected ? `${entry.id} — убрать все состояния` : entry.id}
-                                    onMouseEnter={(event) => handleFigureMouseEnter(
+                                    onMouseEnter={event => handleFigureMouseEnter(
                                         event,
                                         entry.id,
                                         stateCount,
                                     )}
                                     onMouseLeave={handleFigureMouseLeave}
-                                    onClick={(event) => {
+                                    onClick={event => {
                                         if (isSelected) {
                                             handleSelectedFigureClick(event, entry.id)
                                             return
                                         }
 
-                                        handleUnselectedFigureClick(event, entry.id, stateCount)
+                                        handleUnselectedFigureClick(event, entry.id)
                                     }}
                                 >
                                     <FigureSVG
@@ -666,10 +606,10 @@ export const ConditionSubjectField: FC<ParameterInputComponentProps> = ({
                                         height={previewSize}
                                         highlightSelection={isSelected}
                                     />
-                                </div>
+                                </PreviewTileButton>
                             )
                         })}
-                    </div>
+                    </PreviewTileGrid>
 
                     <StatesPanelPortal
                         tileRef={statesTileRef}
@@ -692,11 +632,11 @@ export const ConditionSubjectField: FC<ParameterInputComponentProps> = ({
                                     className={cn(
                                         selectStyles.previewTile,
                                         selectStyles.stateOption,
-                                        isStateSelected && styles.stateOptionSelected,
+                                        isStateSelected && tileStyles.stateOptionSelected,
                                     )}
                                     style={{ width: previewSize, height: previewSize }}
                                     title={`${statesEntry.id} #${index}${isStateSelected ? ' — убрать' : ''}`}
-                                    onClick={(event) => handleStateSelect(
+                                    onClick={event => handleStateSelect(
                                         event,
                                         statesEntry.id,
                                         index,
@@ -713,8 +653,8 @@ export const ConditionSubjectField: FC<ParameterInputComponentProps> = ({
                             )
                         })}
                     </StatesPanelPortal>
-                </FiguresPanelPortal>
+                </>
             )}
-        </div>
+        />
     )
 }

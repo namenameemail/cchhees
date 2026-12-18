@@ -1,0 +1,68 @@
+.root {
+    position: relative;
+    display: flex;
+    flex: 0 0 auto;
+    min-width: 0;
+    max-width: 100%;
+    overflow: visible;
+}
+
+.triggerMulti {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 0;
+    border: none;
+    border-radius: 2px;
+    background: transparent;
+    cursor: pointer;
+    overflow: visible;
+    box-sizing: border-box;
+}
+
+.triggerMultiActive {
+    box-shadow: inset 0 0 0 1px #b8b8b8;
+    border-radius: 2px;
+}
+
+.triggerTile {
+    flex: 0 0 auto;
+}
+
+.triggerTileDraggable {
+    cursor: grab;
+    touch-action: none;
+}
+
+.triggerTileDragging {
+    opacity: 0.55;
+    cursor: grabbing;
+    box-shadow: inset 0 0 0 2px #888;
+}
+
+.triggerTileDropTarget {
+    box-shadow: inset 0 0 0 2px #2a8;
+}
+
+.triggerEntriesRow {
+    display: contents;
+}
+
+.tileSelected.tileSelected {
+    background:
+        radial-gradient(circle closest-side at 50% 50%, #ff00ff55 5%, #ff00ff00 100%),
+        #e8e8e8;
+    box-shadow: none;
+    cursor: pointer;
+}
+
+.stateOptionSelected.stateOptionSelected {
+    background:
+        radial-gradient(circle closest-side at 50% 50%, #ff00ff55 5%, #ff00ff00 100%),
+        #e8e8e8;
+    box-shadow: none;
+}

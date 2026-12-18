@@ -79,7 +79,12 @@ export function collectMoveDebugChain(): MoveDebugChainStep[] {
             channel: 'moves',
             at: event.at,
             summary: formatMoveSummary(event.text, event.moveSeq, event.nested),
-            detail: event.data,
+            detail: {
+                ...event.data,
+                moveSeq: event.moveSeq,
+                nested: event.nested,
+                depth: event.depth,
+            },
         })
     }
 

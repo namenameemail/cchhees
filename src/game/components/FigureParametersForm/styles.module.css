@@ -434,6 +434,15 @@
     min-width: 0;
 }
 
+.conditionNegatedTypeGroup {
+    display: inline-flex;
+    flex-flow: row nowrap;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 0;
+    max-width: 100%;
+}
+
 .eventParamsForm {
     display: flex;
     flex-direction: row;

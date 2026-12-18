@@ -104,9 +104,31 @@ export const Figures: FC = () => {
             })
         }
 
-        scrollEl.addEventListener('scroll', onScroll, { passive: true })
+        const onWheel = (event: WheelEvent) => {
+            const scrollLeftBefore = scrollEl.scrollLeft
 
-        return () => scrollEl.removeEventListener('scroll', onScroll)
+            requestAnimationFrame(() => {
+                scrollDebugLog.wheel({
+                    source: SCROLL_SOURCE,
+                    deltaX: event.deltaX,
+                    deltaY: event.deltaY,
+                    combinedDelta: event.deltaX + event.deltaY,
+                    scrollLeftBefore,
+                    scrollLeftAfter: scrollEl.scrollLeft,
+                    prevented: event.defaultPrevented,
+                    handled: scrollEl.scrollLeft !== scrollLeftBefore,
+                    element: scrollEl,
+                })
+            })
+        }
+
+        scrollEl.addEventListener('scroll', onScroll, { passive: true })
+        scrollEl.addEventListener('wheel', onWheel, { passive: true })
+
+        return () => {
+            scrollEl.removeEventListener('scroll', onScroll)
+            scrollEl.removeEventListener('wheel', onWheel)
+        }
     }, [])
 
     useEffect(() => {
@@ -151,26 +173,6 @@ export const Figures: FC = () => {
                     direction="horizontal"
                     className={styles.figureStripScroll}
                     trackClassName={styles.figureStripTrack}
-                    onWheelDebug={info => {
-                        const scrollEl = scrollRef.current
-
-                        if (!scrollEl) {
-                            return
-                        }
-
-                        scrollDebugLog.wheel({
-                            source: SCROLL_SOURCE,
-                            deltaX: info.deltaX,
-                            deltaY: info.deltaY,
-                            combinedDelta: info.combinedDelta,
-                            scrollLeftBefore: info.scrollPositionBefore,
-                            scrollLeftAfter: info.scrollPositionAfter,
-                            prevented: info.prevented,
-                            handled: info.handled,
-                            skipReason: info.skipReason,
-                            element: scrollEl,
-                        })
-                    }}
                 >
                     {state.figureCatalog.map(entry => {
                         const isActive = activeFigure === entry.id

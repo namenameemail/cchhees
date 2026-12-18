@@ -1,5 +1,4 @@
-import React, { FC, useCallback, useRef, useState } from 'react'
-import cn from 'classnames'
+import React, { FC, useCallback, useMemo } from 'react'
 import { ParameterInputComponentProps } from '../../components/Form1'
 import { Form1FieldConfig } from '../../components/Form1/types'
 import { ParameterTypes } from '../../components/Form1/types'
@@ -21,17 +20,14 @@ import {
     MovePhaseEnteredIcon,
     MovePhaseLeftIcon,
 } from './FigureStateSelect/MovePhaseIcons'
-import { FiguresPanelPortal } from './FigureStateSelect/FiguresPanelPortal'
 import { createFigureAreaGridFieldConfig } from './FigureAreaGrid/FigureAreaGridField'
 import { createDxDyAreaGridFieldConfig } from './FigureAreaGrid/DxDyAreaGridField'
 import { createTeamOrientFieldConfig } from './TeamOrientToggle'
 import { createBoardAreaCellsGridFieldConfig } from './BoardAreaSelect/BoardAreaCellsGridField'
 import { ConditionNegatedTile } from './FigureStateSelect/ConditionNegatedTile'
-import { useGameContext } from '../context'
-import { resolveFigureFilterPreviewSize } from '../figureCellFit'
+import { PreviewTileSelect, PreviewTileSelectOption } from './FigureStateSelect/PreviewTileSelect'
 import { FIGURE_FILTER_ANY, FIGURE_SUBJECT_MOVED } from '../figureFilter'
 import formStyles from './FigureParametersForm/styles.module.css'
-import selectStyles from './FigureStateSelect/FigureStateSelect.module.css'
 
 const figureEventConditionTypeLabels: Record<FigureEventConditionType, string> = {
     [FigureEventConditionType.inBoardArea]: 'находится в области доски',
@@ -59,113 +55,33 @@ const movePhaseIcons: Record<typeof movePhaseOptions[number], FC<{ size: number 
     left: MovePhaseLeftIcon,
 }
 
-function isRelatedTargetInside(
-    related: EventTarget | null,
-    ...containers: Array<HTMLElement | null | undefined>
-): boolean {
-    if (!related || !(related instanceof Node)) {
-        return false
-    }
+const MOVE_PHASE_COLUMNS = 4
+const CONDITION_TYPE_COLUMNS = 4
 
-    return containers.some(container => container?.contains(related))
-}
-
-const TILE_PANEL_GAP = 4
-const TILE_PANEL_PADDING = 4
-const CONDITION_TYPE_PANEL_COLUMNS = 4
-
-/** Collapsed trigger tile showing the current value; hovering opens a panel of all 4 options — same interaction as the figure/state pickers. */
 const MovePhaseTileSelect: FC<ParameterInputComponentProps> = ({ name, value, onChange }) => {
-    const { state: { boardParameters } } = useGameContext()
-    const previewSize = resolveFigureFilterPreviewSize(boardParameters.cellXDistance, boardParameters.cellYDistance)
-
-    const [rootHovered, setRootHovered] = useState(false)
-    const [panelHovered, setPanelHovered] = useState(false)
-    const rootRef = useRef<HTMLDivElement>(null)
-    const panelRef = useRef<HTMLDivElement>(null)
-
-    const isOpen = rootHovered || panelHovered
-
-    const closePanel = useCallback(() => {
-        setRootHovered(false)
-        setPanelHovered(false)
-    }, [])
-
-    const handleRootMouseEnter = useCallback(() => setRootHovered(true), [])
-    const handleRootMouseLeave = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
-        if (isRelatedTargetInside(event.relatedTarget, rootRef.current, panelRef.current)) {
-            return
-        }
-        closePanel()
-    }, [closePanel])
-
-    const handlePanelMouseEnter = useCallback(() => setPanelHovered(true), [])
-    const handlePanelMouseLeave = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
-        if (isRelatedTargetInside(event.relatedTarget, rootRef.current, panelRef.current)) {
-            return
-        }
-        closePanel()
-    }, [closePanel])
-
-    const handleSelect = useCallback((option: MovePhase) => {
-        onChange(name, option)
-        closePanel()
-    }, [name, onChange, closePanel])
+    const options = useMemo((): PreviewTileSelectOption<MovePhase>[] => (
+        movePhaseOptions.map(option => ({
+            id: option,
+            title: movePhaseOptionLabels[option],
+            render: size => {
+                const Icon = movePhaseIcons[option]
+                return <Icon size={size} />
+            },
+        }))
+    ), [])
 
     const selectedOption = (movePhaseOptions as readonly string[]).includes(value)
-        ? (value as typeof movePhaseOptions[number])
+        ? (value as MovePhase)
         : 'after'
-    const SelectedIcon = movePhaseIcons[selectedOption]
-    const panelWidth = previewSize * movePhaseOptions.length
-        + TILE_PANEL_GAP * (movePhaseOptions.length - 1)
-        + TILE_PANEL_PADDING * 2
 
     return (
-        <div
-            ref={rootRef}
-            className={selectStyles.root}
-            onMouseEnter={handleRootMouseEnter}
-            onMouseLeave={handleRootMouseLeave}
-        >
-            <div
-                className={cn(selectStyles.previewTile, selectStyles.trigger)}
-                style={{ width: previewSize, height: previewSize }}
-                title={movePhaseOptionLabels[selectedOption]}
-            >
-                <SelectedIcon size={previewSize * 0.75} />
-            </div>
-            <FiguresPanelPortal
-                anchorRef={rootRef}
-                panelRef={panelRef}
-                isOpen={isOpen}
-                width={panelWidth}
-                onMouseEnter={handlePanelMouseEnter}
-                onMouseLeave={handlePanelMouseLeave}
-            >
-                <div
-                    className={formStyles.figureFilterArray}
-                    style={{ padding: TILE_PANEL_PADDING, gap: TILE_PANEL_GAP }}
-                >
-                    {movePhaseOptions.map(option => {
-                        const Icon = movePhaseIcons[option]
-                        return (
-                            <div
-                                key={option}
-                                className={cn(
-                                    selectStyles.previewTile,
-                                    option === selectedOption && selectStyles.previewTileActive,
-                                )}
-                                style={{ width: previewSize, height: previewSize }}
-                                title={movePhaseOptionLabels[option]}
-                                onClick={() => handleSelect(option)}
-                            >
-                                <Icon size={previewSize * 0.75} />
-                            </div>
-                        )
-                    })}
-                </div>
-            </FiguresPanelPortal>
-        </div>
+        <PreviewTileSelect
+            mode="single"
+            columns={MOVE_PHASE_COLUMNS}
+            options={options}
+            value={selectedOption}
+            onChange={next => onChange(name, next)}
+        />
     )
 }
 
@@ -199,110 +115,70 @@ const ConditionTypeTileSelect: FC<ParameterInputComponentProps> = ({
     onFieldsChange,
     props,
 }) => {
-    const { state: { boardParameters } } = useGameContext()
-    const previewSize = resolveFigureFilterPreviewSize(boardParameters.cellXDistance, boardParameters.cellYDistance)
-
-    const options = (props?.options ?? []) as FigureEventConditionType[]
+    const optionsList = (props?.options ?? []) as FigureEventConditionType[]
     const optionLabels = (props?.optionLabels ?? {}) as Record<FigureEventConditionType, string>
 
-    const [rootHovered, setRootHovered] = useState(false)
-    const [panelHovered, setPanelHovered] = useState(false)
-    const rootRef = useRef<HTMLDivElement>(null)
-    const panelRef = useRef<HTMLDivElement>(null)
+    const options = useMemo((): PreviewTileSelectOption<FigureEventConditionType>[] => (
+        optionsList.map(option => ({
+            id: option,
+            title: optionLabels[option] ?? option,
+            render: size => {
+                const Icon = conditionTypeIcons[option]
+                return <Icon size={size} />
+            },
+        }))
+    ), [optionLabels, optionsList])
 
-    const isOpen = rootHovered || panelHovered
+    const selectedType = optionsList.includes(value as FigureEventConditionType)
+        ? (value as FigureEventConditionType)
+        : optionsList[0]
 
-    const closePanel = useCallback(() => {
-        setRootHovered(false)
-        setPanelHovered(false)
-    }, [])
-
-    const handleRootMouseEnter = useCallback(() => setRootHovered(true), [])
-    const handleRootMouseLeave = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
-        if (isRelatedTargetInside(event.relatedTarget, rootRef.current, panelRef.current)) {
-            return
-        }
-        closePanel()
-    }, [closePanel])
-
-    const handlePanelMouseEnter = useCallback(() => setPanelHovered(true), [])
-    const handlePanelMouseLeave = useCallback((event: React.MouseEvent<HTMLDivElement>) => {
-        if (isRelatedTargetInside(event.relatedTarget, rootRef.current, panelRef.current)) {
-            return
-        }
-        closePanel()
-    }, [closePanel])
-
-    const handleSelect = useCallback((nextType: FigureEventConditionType) => {
+    const handleChange = useCallback((nextType: FigureEventConditionType) => {
         if (onFieldsChange) {
             onFieldsChange({ type: nextType, params: getDefaultConditionParamsForType(nextType) })
         } else {
             onChange(name, nextType)
         }
-        closePanel()
-    }, [closePanel, name, onChange, onFieldsChange])
-
-    const selectedType = options.includes(value as FigureEventConditionType)
-        ? (value as FigureEventConditionType)
-        : options[0]
-    const SelectedIcon = selectedType ? conditionTypeIcons[selectedType] : null
-    const panelWidth = previewSize * CONDITION_TYPE_PANEL_COLUMNS
-        + TILE_PANEL_GAP * (CONDITION_TYPE_PANEL_COLUMNS - 1)
-        + TILE_PANEL_PADDING * 2
+    }, [name, onChange, onFieldsChange])
 
     return (
-        <div
-            ref={rootRef}
-            className={selectStyles.root}
-            onMouseEnter={handleRootMouseEnter}
-            onMouseLeave={handleRootMouseLeave}
-        >
-            <div
-                className={cn(selectStyles.previewTile, selectStyles.trigger)}
-                style={{ width: previewSize, height: previewSize }}
-                title={selectedType ? (optionLabels[selectedType] ?? selectedType) : undefined}
-            >
-                {SelectedIcon && <SelectedIcon size={previewSize * 0.75} />}
-            </div>
-            <FiguresPanelPortal
-                anchorRef={rootRef}
-                panelRef={panelRef}
-                isOpen={isOpen}
-                width={panelWidth}
-                layoutDeps={[options.length, previewSize]}
-                onMouseEnter={handlePanelMouseEnter}
-                onMouseLeave={handlePanelMouseLeave}
-            >
-                <div
-                    style={{
-                        display: 'grid',
-                        gridTemplateColumns: `repeat(${CONDITION_TYPE_PANEL_COLUMNS}, ${previewSize}px)`,
-                        gap: TILE_PANEL_GAP,
-                        padding: TILE_PANEL_PADDING,
-                    }}
-                >
-                    {options.map(option => {
-                        const Icon = conditionTypeIcons[option]
-                        return (
-                            <div
-                                key={option}
-                                className={cn(
-                                    selectStyles.previewTile,
-                                    option === selectedType && selectStyles.previewTileActive,
-                                )}
-                                style={{ width: previewSize, height: previewSize }}
-                                title={optionLabels[option] ?? option}
-                                onClick={() => handleSelect(option)}
-                            >
-                                <Icon size={previewSize * 0.75} />
-                            </div>
-                        )
-                    })}
-                </div>
-            </FiguresPanelPortal>
-        </div>
+        <PreviewTileSelect
+            mode="single"
+            columns={CONDITION_TYPE_COLUMNS}
+            options={options}
+            value={selectedType}
+            onChange={handleChange}
+        />
     )
 }
+
+const ConditionNegatedTypeField: FC<ParameterInputComponentProps> = ({
+    name,
+    value,
+    onChange,
+    onFieldsChange,
+    formState,
+    props,
+}) => (
+    <div className={formStyles.conditionNegatedTypeGroup}>
+        <ConditionNegatedTile
+            name="negated"
+            value={formState?.negated}
+            onChange={onChange}
+            formState={formState}
+            onFieldsChange={onFieldsChange}
+            props={{}}
+        />
+        <ConditionTypeTileSelect
+            name={name}
+            value={value}
+            onChange={onChange}
+            onFieldsChange={onFieldsChange}
+            formState={formState}
+            props={props}
+        />
+    </div>
+)
 
 function getDefaultConditionParams(type: FigureEventConditionType): FigureEventConditionParams {
     switch (type) {
@@ -458,12 +334,8 @@ function createConditionsArrayProps({ ownerFigureId, context }: CreateConditions
                     ...(restrictSubjectRoles ? { allowedRoles: ['moved', 'steppedOn'] as const } : {}),
                 }) as unknown as Form1FieldConfig<FigureEventCondition>,
                 {
-                    name: 'negated',
-                    Component: ConditionNegatedTile,
-                },
-                {
                     name: 'type',
-                    Component: ConditionTypeTileSelect,
+                    Component: ConditionNegatedTypeField,
                     props: {
                         options: conditionTypeOptions,
                         optionLabels: figureEventConditionTypeLabels,

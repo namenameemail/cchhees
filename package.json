@@ -22,12 +22,13 @@
     "@react-three/drei": "^9.122.0",
     "@react-three/fiber": "^8.18.0",
     "@react-three/rapier": "^1.5.0",
-    "bbuutoonnss": "file:../bbuutoonnss22",
+    "bbuutoonnss": "github:namenameemail/bbuutoonnss#v1.2.2",
     "classnames": "^2.3.2",
     "idb": "^8.0.3",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "three": "^0.170.0"
+    "three": "^0.170.0",
+    "vite-dev-profiler": "^0.1.1"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -44,7 +45,6 @@
     "typescript": "^5.7.2",
     "typescript-eslint": "^8.61.1",
     "vite": "^3.2.0",
-    "vite-dev-profiler": "file:../vite-dev-profiler",
     "vitest": "^4.1.9"
   },
   "overrides": {

@@ -18,6 +18,7 @@ import { Board } from './components/Board'
 import { Tray } from './components/Tray'
 import { CellParametersForm } from './components/CellParametersForm/CellParametersForm'
 import { MoveDebugWorkbench } from './components/MoveDebugWorkbench/MoveDebugWorkbench'
+import { MoveEventsLog } from './components/MoveEventsLog/MoveEventsLog'
 import { DiceProvider } from './components/Dice/DiceContext'
 import { DiceSettingsPanel } from './components/Dice/DiceSettingsPanel'
 import { DiceSceneOverlay } from './components/Dice/DiceSceneOverlay'
@@ -150,6 +151,15 @@ export const Game: React.FC<GameProps> = () => {
         }
     }
 
+    const handleLogTab = () => {
+        if (isToolsOpen && leftTab === 3) {
+            setIsToolsOpen(false)
+        } else {
+            setLeftTab(3)
+            setIsToolsOpen(true)
+        }
+    }
+
     if (!isReady || !currentProject) {
         return null
     }
@@ -213,6 +223,19 @@ export const Game: React.FC<GameProps> = () => {
                                 <span className={styles.settingTabText}>debug</span>
                             </button>
                         )}
+                        {import.meta.env.DEV && (
+                            <button
+                                type="button"
+                                className={cn(
+                                    styles.settingTab,
+                                    isToolsOpen && leftTab === 3 && styles.settingTabActive,
+                                )}
+                                data-label="log"
+                                onClick={handleLogTab}
+                            >
+                                <span className={styles.settingTabText}>лог</span>
+                            </button>
+                        )}
                     </div>
 
                     <div
@@ -234,6 +257,11 @@ export const Game: React.FC<GameProps> = () => {
                         {import.meta.env.DEV && leftTab === 2 && (
                             <div className={styles.toolsBody}>
                                 <MoveDebugWorkbench />
+                            </div>
+                        )}
+                        {import.meta.env.DEV && leftTab === 3 && (
+                            <div className={styles.toolsBodyLog}>
+                                <MoveEventsLog />
                             </div>
                         )}
                     </div>

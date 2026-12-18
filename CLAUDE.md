@@ -139,4 +139,5 @@ npm run build         # Build for production
 - **Three.js + React Three Fiber** — 3D rendering
 - **Rapier** — Physics engine for dice/objects
 - **IndexedDB** (idb) — Local project storage
-- **bbuutoonnss** — Local package (buttons/UI lib)
+- **bbuutoonnss** — UI lib from GitHub (`github:namenameemail/bbuutoonnss#v1.2.2`); optional local source via `BBUUTOONNSS_SRC`
+- **vite-dev-profiler** — npm package (`^0.1.1`); optional local source via `PROFILER_SRC`

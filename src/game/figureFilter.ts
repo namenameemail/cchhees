@@ -389,53 +389,100 @@ export function canonicalizeConditionSubjectEntries(
         .map(normalizeConditionSubjectEntry)
         .filter((entry): entry is FigureEventFigureFilter => entry != null)
 
-    const roles: FigureEventFigureFilter[] = []
+    const result: FigureEventFigureFilter[] = []
     const roleSeen = new Set<FigureId>()
+    const concreteSeen = new Set<string>()
+    let hasAll = false
 
     for (const entry of normalized) {
         const figureId = entry.figureId
 
-        if (!figureId || !isFigureSubjectRole(figureId) || roleSeen.has(figureId)) {
+        if (!figureId) {
             continue
         }
 
-        roleSeen.add(figureId)
-        roles.push({ figureId })
-    }
+        if (isFigureSubjectRole(figureId)) {
+            if (roleSeen.has(figureId)) {
+                continue
+            }
 
-    const figureEntries = normalized.filter(entry => (
-        entry.figureId != null && !isFigureSubjectRole(entry.figureId)
-    ))
+            roleSeen.add(figureId)
+            result.push({ figureId })
+            continue
+        }
 
-    if (figureEntries.some(entry => isFigureFilterAny(entry.figureId))) {
-        return [...roles, { figureId: FIGURE_FILTER_ANY }]
-    }
+        if (isFigureFilterAny(figureId)) {
+            if (hasAll) {
+                continue
+            }
 
-    const seen = new Set<string>()
-    const concrete: FigureEventFigureFilter[] = []
+            hasAll = true
+            result.push({ figureId: FIGURE_FILTER_ANY })
+            continue
+        }
 
-    for (const entry of figureEntries) {
-        if (!isConcreteFigureFilter(entry.figureId)) {
+        if (hasAll || !isConcreteFigureFilter(figureId)) {
             continue
         }
 
         const key = getFigureFilterEntryKey(entry)
 
-        if (seen.has(key)) {
+        if (concreteSeen.has(key)) {
             continue
         }
 
-        seen.add(key)
-        concrete.push(entry)
+        concreteSeen.add(key)
+        result.push(entry)
     }
 
-    const combined = [...roles, ...concrete]
-
-    if (combined.length === 0) {
+    if (result.length === 0) {
         return [{ figureId: FIGURE_SUBJECT_MOVED }]
     }
 
-    return combined
+    return result
+}
+
+function mergeSubjectFigureEntries(
+    current: FigureEventFigureFilter[],
+    nextFigures: FigureEventFigureFilter[],
+): FigureEventFigureFilter[] {
+    const figureQueue = [...nextFigures]
+    const merged: FigureEventFigureFilter[] = []
+
+    for (const entry of current) {
+        if (isFigureSubjectRole(entry.figureId)) {
+            merged.push(entry)
+        } else if (figureQueue.length > 0) {
+            merged.push(figureQueue.shift()!)
+        }
+    }
+
+    merged.push(...figureQueue)
+
+    return merged
+}
+
+export function reorderConditionSubjectEntries(
+    entries: FigureEventFigureFilter[],
+    fromIndex: number,
+    toIndex: number,
+): FigureEventFigureFilter[] {
+    if (entries.length < 2) {
+        return entries
+    }
+
+    const from = Math.max(0, Math.min(Math.trunc(fromIndex), entries.length - 1))
+    const to = Math.max(0, Math.min(Math.trunc(toIndex), entries.length - 1))
+
+    if (from === to) {
+        return entries
+    }
+
+    const next = [...entries]
+    const [moved] = next.splice(from, 1)
+    next.splice(to, 0, moved)
+
+    return next
 }
 
 export function toggleSubjectRoleInEntries(
@@ -457,13 +504,24 @@ export function toggleSubjectRoleInEntries(
 export function setConditionSubjectFigureAll(
     entries: FigureEventFigureFilter[] | undefined,
 ): FigureEventFigureFilter[] {
-    const roles = canonicalizeConditionSubjectEntries(entries)
-        .filter(entry => isFigureSubjectRole(entry.figureId))
+    const current = canonicalizeConditionSubjectEntries(entries)
+    const result: FigureEventFigureFilter[] = []
+    let allInserted = false
 
-    return canonicalizeConditionSubjectEntries([
-        ...roles,
-        { figureId: FIGURE_FILTER_ANY },
-    ])
+    for (const entry of current) {
+        if (isFigureSubjectRole(entry.figureId)) {
+            result.push(entry)
+        } else if (!allInserted) {
+            result.push({ figureId: FIGURE_FILTER_ANY })
+            allInserted = true
+        }
+    }
+
+    if (!allInserted) {
+        result.push({ figureId: FIGURE_FILTER_ANY })
+    }
+
+    return canonicalizeConditionSubjectEntries(result)
 }
 
 export function clearConcreteFiguresFromSubjectEntries(
@@ -498,17 +556,16 @@ export function toggleFigureStateInSubjectEntries(
         return canonicalizeConditionSubjectEntries(entries)
     }
 
-    const roles = canonicalizeConditionSubjectEntries(entries)
-        .filter(entry => isFigureSubjectRole(entry.figureId))
-    const figureEntries = canonicalizeConditionSubjectEntries(entries)
-        .filter(entry => !isFigureSubjectRole(entry.figureId))
-
+    const current = canonicalizeConditionSubjectEntries(entries)
+    const figureEntries = current.filter(entry => !isFigureSubjectRole(entry.figureId))
     const toggled = toggleFigureStateInFilterArray(figureEntries, figureId, stateIndex)
     const nextFigures = isConditionSubjectAllMode(toggled) && toggled.length === 1
         ? toggled
         : toggled.filter(entry => !isFigureFilterAny(entry.figureId))
 
-    return canonicalizeConditionSubjectEntries([...roles, ...nextFigures])
+    return canonicalizeConditionSubjectEntries(
+        mergeSubjectFigureEntries(current, nextFigures),
+    )
 }
 
 export function removeFigureFromSubjectEntries(
@@ -519,13 +576,13 @@ export function removeFigureFromSubjectEntries(
         return canonicalizeConditionSubjectEntries(entries)
     }
 
-    const roles = canonicalizeConditionSubjectEntries(entries)
-        .filter(entry => isFigureSubjectRole(entry.figureId))
-    const figureEntries = canonicalizeConditionSubjectEntries(entries)
-        .filter(entry => !isFigureSubjectRole(entry.figureId))
+    const current = canonicalizeConditionSubjectEntries(entries)
+    const figureEntries = current.filter(entry => !isFigureSubjectRole(entry.figureId))
 
-    return canonicalizeConditionSubjectEntries([
-        ...roles,
-        ...removeFigureFromFilterArray(figureEntries, figureId),
-    ])
+    return canonicalizeConditionSubjectEntries(
+        mergeSubjectFigureEntries(
+            current,
+            removeFigureFromFilterArray(figureEntries, figureId),
+        ),
+    )
 }

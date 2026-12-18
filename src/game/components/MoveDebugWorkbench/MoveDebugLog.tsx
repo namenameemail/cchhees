@@ -1,9 +1,10 @@
-import React, { FC } from 'react'
+import React, { FC, useCallback, useState } from 'react'
 import cn from 'classnames'
 import {
     FigureBoardCompareResult,
     formatFigureBoardMismatch,
 } from '../../moveDebug/compareFigureBoards'
+import { saveMoveDebugLogToProfiling } from '../../moveDebug/moveDebugLogExport'
 import { MoveDebugLogEntry } from '../../moveDebug/moveDebugSessionLog'
 import styles from './MoveDebugWorkbench.module.css'
 
@@ -25,9 +26,37 @@ function formatLogDetail(detail: unknown): string | null {
 }
 
 export const MoveDebugLog: FC<MoveDebugLogProps> = ({ entries, compareResult }) => {
+    const [saveStatus, setSaveStatus] = useState<string | null>(null)
+
+    const handleSaveLog = useCallback(async () => {
+        const result = await saveMoveDebugLogToProfiling(entries, compareResult)
+
+        if (result.ok) {
+            setSaveStatus(result.path ?? 'saved')
+        } else {
+            setSaveStatus(result.error ?? 'failed')
+        }
+
+        window.setTimeout(() => setSaveStatus(null), 2500)
+    }, [entries, compareResult])
+
     return (
         <div className={styles.logSection}>
-            <h3 className={styles.logTitle}>Log</h3>
+            <div className={styles.logHeader}>
+                <h3 className={styles.logTitle}>Log</h3>
+                <button
+                    type="button"
+                    className={styles.logSaveButton}
+                    disabled={entries.length === 0}
+                    title="Save indented log to profiling/move_debug_log.log"
+                    onClick={() => { void handleSaveLog() }}
+                >
+                    Save log
+                </button>
+                {saveStatus && (
+                    <span className={styles.logSaveStatus}>{saveStatus}</span>
+                )}
+            </div>
             <div className={styles.logScroll}>
                 {entries.length === 0 && (
                     <p className={styles.logEntry}>No entries yet.</p>

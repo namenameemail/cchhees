@@ -33,6 +33,16 @@ describe('canonicalizeConditionSubjectEntries', () => {
         ])
     })
 
+    it('preserves interleaved role and figure order', () => {
+        expect(canonicalizeConditionSubjectEntries([
+            { figureId: 'rook' },
+            { figureId: FIGURE_SUBJECT_MOVED },
+        ])).toEqual([
+            { figureId: 'rook' },
+            { figureId: FIGURE_SUBJECT_MOVED },
+        ])
+    })
+
     it('preserves roles when selecting all figures', () => {
         expect(toggleSubjectRoleInEntries(
             [{ figureId: FIGURE_SUBJECT_MOVED }],

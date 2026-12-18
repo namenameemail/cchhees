@@ -40,5 +40,6 @@ export function isProfilerPanelChannel(channel: ProfilerPanelChannel): boolean {
 export const profiler = createProfiler({
     isDev: import.meta.env?.DEV ?? false,
     captureConsole: import.meta.env?.DEV ?? false,
+    requireDebugFlag: false,
 })
 export const profileDebug = createProfileDebug(profiler)

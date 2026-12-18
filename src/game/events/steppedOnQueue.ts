@@ -507,6 +507,7 @@ export function drainActionQueue(
         gameMovesDebugLog.steppedOnQueue({
             stepper: (item as SteppedOnEvent).stepperPlacement,
             stepperCoord: (item as SteppedOnEvent).stepperCoord,
+            stepperOrigin: (item as SteppedOnEvent).stepperOrigin,
             target: (item as SteppedOnEvent).targetPlacement,
             targetCoord: (item as SteppedOnEvent).targetCoord,
             cause: (item as SteppedOnEvent).cause,

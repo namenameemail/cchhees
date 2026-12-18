@@ -34,10 +34,40 @@ export type GameMovesDebugEvent = {
     moveSeq: number
     text: string
     nested: boolean
+    depth: number
     data?: Record<string, unknown>
 }
 
 const moveEvents: GameMovesDebugEvent[] = []
+let moveEventsSnapshot: GameMovesDebugEvent[] = []
+const moveEventsListeners = new Set<() => void>()
+
+// Cascade depth reconstruction: a DISPLACE entry stores the depth of its
+// children by (instance, from, to); when the flat queue later processes the
+// item spawned by that displacement, the depth is restored so displacements
+// it triggers are logged one level deeper than their parent.
+let cascadeDepth = 1
+const childDepthByKey = new Map<string, number>()
+
+function displaceKey(placement: FigurePlacement, from: CellCoord, to: CellCoord): string {
+    return `${placement.instanceId}|${from.i},${from.j}|${to.i},${to.j}`
+}
+
+function rememberChildDepth(placement: FigurePlacement, from: CellCoord, to: CellCoord): void {
+    if (!isDebugEnabled()) {
+        return
+    }
+
+    childDepthByKey.set(displaceKey(placement, from, to), cascadeDepth + 1)
+}
+
+function restoreCascadeDepth(placement: FigurePlacement, from: CellCoord, to: CellCoord): void {
+    if (!isDebugEnabled()) {
+        return
+    }
+
+    cascadeDepth = childDepthByKey.get(displaceKey(placement, from, to)) ?? 1
+}
 
 function formatPlacement(placement: FigurePlacement | undefined): string {
     if (!placement) {
@@ -103,12 +133,16 @@ function append(text: string, meta?: Record<string, unknown>, nested = false): v
         moveSeq,
         text,
         nested,
+        depth: nested ? cascadeDepth : 0,
         data: meta,
     })
 
     if (moveEvents.length > MAX_MOVE_EVENTS) {
         moveEvents.splice(0, moveEvents.length - MAX_MOVE_EVENTS)
     }
+
+    moveEventsSnapshot = [...moveEvents]
+    moveEventsListeners.forEach(listener => listener())
 
     console.log(line)
 
@@ -139,6 +173,8 @@ export const gameMovesDebugLog = {
         }
 
         moveSeq += 1
+        cascadeDepth = 1
+        childDepthByKey.clear()
 
         const targetPart = input.target
             ? ` steppedOn=${formatPlacement(input.target)}`
@@ -166,10 +202,12 @@ export const gameMovesDebugLog = {
     steppedOnQueue(input: {
         stepper: FigurePlacement
         stepperCoord: CellCoord
+        stepperOrigin?: CellCoord
         target: FigurePlacement
         targetCoord: CellCoord
         cause: 'manual' | 'displacement'
     }): void {
+        restoreCascadeDepth(input.stepper, input.stepperOrigin ?? input.stepperCoord, input.targetCoord)
         append(
             `QUEUE steppedOn stepper=${formatPlacement(input.stepper)}@${formatDebugCoord(input.stepperCoord)} `
             + `target=${formatPlacement(input.target)}@${formatDebugCoord(input.targetCoord)} cause=${input.cause}`,
@@ -183,6 +221,7 @@ export const gameMovesDebugLog = {
         fromCoord: CellCoord
         displaceParams?: DisplaceFigureActionParams
     }): void {
+        restoreCascadeDepth(input.placement, input.fromCoord, input.fromCoord)
         const displacePart = input.displaceParams
             ? ` ${formatAction({ type: GameActionType.displaceFigure, params: input.displaceParams })}`
             : ''
@@ -211,6 +250,7 @@ export const gameMovesDebugLog = {
         toCoord: CellCoord
         cause: 'manual' | 'displacement'
     }): void {
+        restoreCascadeDepth(input.placement, input.fromCoord, input.toCoord)
         append(
             `QUEUE displaced ${formatPlacement(input.placement)} ${formatDebugCoord(input.fromCoord)}→${formatDebugCoord(input.toCoord)} cause=${input.cause}`,
             { kind: 'queue-displaced', ...input },
@@ -261,6 +301,7 @@ export const gameMovesDebugLog = {
         ownerFigureId?: string
         eventType?: FigureEventType
     }): void {
+        rememberChildDepth(input.placement, input.from, input.to)
         const modePart = input.wrapped ? ' wrap' : ''
         const blockedPart = input.blocked ? ' blocked→queue' : ''
         const offBoardPart = input.offBoard ? ' off-board' : ''
@@ -294,6 +335,17 @@ export const gameMovesDebugLog = {
 
 export function getGameMovesDebugEvents(): GameMovesDebugEvent[] {
     return [...moveEvents]
+}
+
+export function getGameMovesDebugEventsSnapshot(): GameMovesDebugEvent[] {
+    return moveEventsSnapshot
+}
+
+export function subscribeGameMovesDebugEvents(listener: () => void): () => void {
+    moveEventsListeners.add(listener)
+    return () => {
+        moveEventsListeners.delete(listener)
+    }
 }
 
 export function getGameMovesDebugMoveSeq(): number {

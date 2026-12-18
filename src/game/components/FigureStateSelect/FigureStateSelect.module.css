@@ -85,6 +85,7 @@
     box-sizing: border-box;
     overflow: visible;
     --panel-anchor-gap: 4px;
+    --panel-hover-bridge: 12px;
 }
 
 .figuresPanelBelow {
@@ -102,8 +103,8 @@
     position: absolute;
     left: 0;
     right: 0;
-    top: calc(-1 * var(--panel-anchor-gap));
-    height: var(--panel-anchor-gap);
+    top: calc(-1 * var(--panel-hover-bridge));
+    height: var(--panel-hover-bridge);
 }
 
 .figuresPanelPortal.figuresPanelAbove::after,
@@ -112,8 +113,8 @@
     position: absolute;
     left: 0;
     right: 0;
-    bottom: calc(-1 * var(--panel-anchor-gap));
-    height: var(--panel-anchor-gap);
+    bottom: calc(-1 * var(--panel-hover-bridge));
+    height: var(--panel-hover-bridge);
 }
 
 .figuresPanelPortal {

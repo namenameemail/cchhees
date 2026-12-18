@@ -134,6 +134,16 @@ div {
     flex-direction: column;
 }
 
+.toolsBodyLog {
+    width: min(320px, calc(90vw - 40px));
+    flex: 1;
+    min-height: 0;
+    overflow: hidden;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+}
+
 .toolTabs {
     display: flex;
     flex-direction: column;
