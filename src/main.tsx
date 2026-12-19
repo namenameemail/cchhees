@@ -5,6 +5,8 @@ import 'vite-dev-profiler/react/style.css'
 import App from './App'
 import { ComponentsCatalogPage } from './showcase/ComponentsCatalogPage'
 import { isShowcaseRoute } from './showcase/route'
+import { VerifyEmailPage } from './auth/VerifyEmailPage'
+import { isVerifyEmailRoute } from './auth/route'
 import { profiler } from './profiler'
 import './index.css'
 import 'bbuutoonnss/style.css'
@@ -17,9 +19,15 @@ if (import.meta.env.DEV) {
     mountIsolatedDebugPanel({ profiler })
 }
 
-const Root = isShowcaseRoute(window.location.pathname)
-    ? ComponentsCatalogPage
-    : App
+const resolveRoot = (pathname: string) => {
+    if (isVerifyEmailRoute(pathname)) {
+        return VerifyEmailPage
+    }
+
+    return isShowcaseRoute(pathname) ? ComponentsCatalogPage : App
+}
+
+const Root = resolveRoot(window.location.pathname)
 
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
     <React.StrictMode>

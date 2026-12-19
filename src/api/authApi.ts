@@ -1,6 +1,10 @@
-export interface AuthUser {
+interface SessionUser {
     id: string
     email: string
+}
+
+export interface AuthUser extends SessionUser {
+    isEmailVerified: boolean
 }
 
 export interface AuthError {
@@ -44,10 +48,22 @@ const request = async <T>(path: string, init?: RequestInit): Promise<AuthResult<
 const post = <T>(path: string, payload?: object) =>
     request<T>(path, { method: 'POST', body: payload && JSON.stringify(payload) })
 
-export const register = (payload: RegisterPayload) => post<AuthUser>('/auth/register', payload)
+export const me = () => request<AuthUser>('/auth/me')
 
-export const login = (payload: Credentials) => post<AuthUser>('/auth/login', payload)
+export const register = async (payload: RegisterPayload): Promise<AuthResult<AuthUser>> => {
+    const result = await post<SessionUser>('/auth/register', payload)
+
+    return result.ok ? { ok: true, data: { ...result.data, isEmailVerified: false } } : result
+}
+
+export const login = async (payload: Credentials): Promise<AuthResult<AuthUser>> => {
+    const result = await post<SessionUser>('/auth/login', payload)
+
+    return result.ok ? me() : result
+}
 
 export const logout = () => post<{ message: string }>('/auth/logout')
 
-export const me = () => request<AuthUser>('/auth/me')
+export const verifyEmail = (token: string) => post<{ message: string }>('/auth/verify-email', { token })
+
+export const resendVerification = () => post<{ message: string }>('/auth/resend-verification')

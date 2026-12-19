@@ -1,6 +1,7 @@
 import React, { FC, FormEvent, useCallback, useEffect, useState } from 'react'
 import cn from 'classnames'
 import { AuthError, AuthResult, AuthUser, login, logout, register } from '../../api/authApi'
+import { useResendVerification } from '../../auth/useResendVerification'
 import styles from './UserModal.module.css'
 
 export interface UserModalProps {
@@ -8,6 +9,7 @@ export interface UserModalProps {
     user: AuthUser | null
     onLogin: (user: AuthUser) => void
     onLogout: () => void
+    onUserChange: (user: AuthUser | null) => void
     onClose: () => void
 }
 
@@ -30,13 +32,14 @@ const describeAuthError = ({ statusCode, message }: AuthError): string => {
     }
 }
 
-export const UserModal: FC<UserModalProps> = ({ open, user, onLogin, onLogout, onClose }) => {
+export const UserModal: FC<UserModalProps> = ({ open, user, onLogin, onLogout, onUserChange, onClose }) => {
     const [mode, setMode] = useState<AuthMode>('login')
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [passwordRepeat, setPasswordRepeat] = useState('')
     const [error, setError] = useState<string | null>(null)
     const [isPending, setIsPending] = useState(false)
+    const resendVerification = useResendVerification(user, onUserChange)
 
     const resetForm = useCallback(() => {
         setEmail('')
@@ -135,6 +138,27 @@ export const UserModal: FC<UserModalProps> = ({ open, user, onLogin, onLogout, o
                             <span className={styles.label}>Email</span>
                             <span className={styles.value}>{user.email}</span>
                         </div>
+                        <div className={styles.field}>
+                            <span className={styles.label}>Почта</span>
+                            <span className={styles.value}>
+                                {user.isEmailVerified ? 'Подтверждена' : 'Не подтверждена'}
+                            </span>
+                        </div>
+                        {!user.isEmailVerified && (
+                            <button
+                                type="button"
+                                className={styles.submit}
+                                disabled={resendVerification.isPending || resendVerification.cooldownSeconds > 0}
+                                onClick={() => void resendVerification.resend()}
+                            >
+                                {resendVerification.cooldownSeconds > 0
+                                    ? `Отправить письмо ещё раз (${resendVerification.cooldownSeconds})`
+                                    : 'Отправить письмо ещё раз'}
+                            </button>
+                        )}
+                        {resendVerification.message && (
+                            <div className={styles.hint}>{resendVerification.message}</div>
+                        )}
                         {error && <div className={styles.error}>{error}</div>}
                         <button
                             type="button"

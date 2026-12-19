@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { AuthUser, me } from './api/authApi'
+import { useState } from 'react'
+import { useCurrentUser } from './auth/useCurrentUser'
 import { Game } from './game'
 import { ProjectProvider } from './projects/ProjectContext'
 import { CollabProvider } from './collab/CollabProvider'
@@ -13,25 +13,7 @@ import styles from './App.module.css'
 function App() {
     const [modalOpen, setModalOpen] = useState(false)
     const [userModalOpen, setUserModalOpen] = useState(false)
-    const [currentUser, setCurrentUser] = useState<AuthUser | null>(null)
-    const [isUserReady, setIsUserReady] = useState(false)
-
-    useEffect(() => {
-        let cancelled = false
-
-        void me().then(result => {
-            if (cancelled) {
-                return
-            }
-
-            setCurrentUser(result.ok ? result.data : null)
-            setIsUserReady(true)
-        })
-
-        return () => {
-            cancelled = true
-        }
-    }, [])
+    const { user, isReady: isUserReady, setUser } = useCurrentUser()
 
     return (
         <ProjectProvider>
@@ -52,9 +34,10 @@ function App() {
                     />
                     <UserModal
                         open={userModalOpen}
-                        user={currentUser}
-                        onLogin={setCurrentUser}
-                        onLogout={() => setCurrentUser(null)}
+                        user={user}
+                        onLogin={setUser}
+                        onLogout={() => setUser(null)}
+                        onUserChange={setUser}
                         onClose={() => setUserModalOpen(false)}
                     />
                 </AssetsProvider>
