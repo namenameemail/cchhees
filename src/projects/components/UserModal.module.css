@@ -1,0 +1,133 @@
+.overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: radial-gradient(
+        circle at 50% 50%,
+        rgba(0, 0, 0, 0.52) 0%,
+        rgba(0, 0, 0, 0.28) 45%,
+        transparent 150%
+    );
+}
+
+.modal {
+    width: min(360px, calc(100vw - 32px));
+    background: #fff;
+    box-sizing: border-box;
+    font-family: sans-serif;
+}
+
+.header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px;
+    background: rgba(255, 255, 255, 0.82);
+}
+
+.title {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.closeButton {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    font-size: 20px;
+    line-height: 1;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    color: #444;
+    flex-shrink: 0;
+}
+
+.closeButton:hover {
+    color: #000;
+}
+
+.body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 8px 12px 14px;
+}
+
+.tabs {
+    display: flex;
+    gap: 12px;
+}
+
+.tab {
+    padding: 2px 0;
+    font-size: 11px;
+    cursor: pointer;
+    border: none;
+    background: transparent;
+    color: #222;
+}
+
+.tab:hover {
+    color: #000;
+    text-decoration: underline;
+}
+
+.tabActive {
+    font-weight: 700;
+    text-decoration: underline;
+}
+
+.field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.label {
+    font-size: 11px;
+    font-weight: 600;
+    color: #555;
+}
+
+.value {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.input {
+    height: 24px;
+    padding: 0 6px;
+    font-size: 13px;
+    border: 1px solid black;
+    background: white;
+    box-sizing: border-box;
+}
+
+.error {
+    font-size: 12px;
+    color: #b00020;
+}
+
+.submit {
+    align-self: flex-start;
+    padding: 4px 12px;
+    font-size: 13px;
+    cursor: pointer;
+    border: 1px solid black;
+    background: white;
+}
+
+.submit:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.submit:not(:disabled):hover {
+    background: #f0f0f0;
+}
